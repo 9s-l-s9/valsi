@@ -9,6 +9,17 @@ plans, review changes, and give your own document conventions dedicated tools.
 ![Markdown](https://img.shields.io/badge/artifacts-Markdown-555555?style=flat-square)
 [![GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-555555?style=flat-square)](COPYING)
 
+## Quick start
+
+From the checkout, open the sample plan in Emacs:
+
+```sh
+emacs -Q -L lisp -l valsi-demo.el
+```
+
+On task 1.2 in [the sample plan](examples/PLAN.md), press `C-c n t`.
+Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same demo.
+
 ## What you can do
 
 - **Work across project knowledge.** A Magit-like project hub, family dashboards
@@ -180,13 +191,7 @@ then analyzed up to `valsi-app-max-file-bytes`; open buffers use their full
 current text. Set the detection limit to nil for grammars with signals later
 in a document.
 
-To try everything in a scratch Emacs:
-
-    make run      # guix shell + emacs -Q -l valsi-demo.el
-    make check    # byte-compile (warnings as errors) + Checkdoc + verify-meta + ERT
-
-`make run` opens the project's PLAN.md, or `examples/PLAN.md` when the
-project has none.
+`make check` byte-compiles, runs Checkdoc, verifies package metadata and runs ERT.
 
 `make coverage` runs ERT with Emacs's built-in Edebug instrumentation and
 writes `coverage.json`, including per-function counts and missed source lines.
