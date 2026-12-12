@@ -16,12 +16,12 @@ Released under the GNU General Public License version 3 or later.
 
 @dircategory Emacs
 @direntry
-* Valsi: (valsi).         Grammar-aware harness for agent artifacts.
+* Valsi: (valsi).         Coding agents and project documents in Emacs.
 @end direntry
 
 @titlepage
 @title Valsi Manual
-@subtitle Reference implementation of the Agent Artifact Protocol
+@subtitle Coding agents and project documents in Emacs
 @author Samuel Schmidt
 @page
 @insertcopying
@@ -33,119 +33,90 @@ Released under the GNU General Public License version 3 or later.
 @node Top
 @top Valsi
 
-Valsi is an Emacs client/server harness for the structured markdown artifacts
-agents read and write.  Grammars are @emph{descriptive} --- tolerant
-recognizers over plain markdown that annotate but never reject --- so every
-file stays ordinary, diffable, and portable.
+Use Valsi to manage coding agents across repositories, edit Markdown
+plans and review documents in Emacs.
 
 @insertcopying
 @end ifnottex
 
 @menu
-* Introduction::         What Valsi is and the three commitments.
-* Installation::         Guix, MELPA, and from source.
-* Artifacts and grammars:: The equation, the node model, degradation.
-* Plan family::          Plan/tasks, the flagship grammar.
-* Instruction family::   AGENTS.md / CLAUDE.md scoped rules.
-* Prompt-file family::   SKILL.md, subagents, commands.
-* Memory family::        Index + record store.
-* Changelog family::     CHANGELOG.md, Keep a Changelog.
-* Decision family::      ADR/MADR records under doc/adr/.
-* Overview family::      README.md, ARCHITECTURE.md: the degradation floor.
-* Cross-artifact graph:: The thesis capstone.
+* Introduction::         Move between a plan and an agent's question.
+* Installation::         Requirements, Guix, source and key bindings.
+* Artifacts and grammars:: How Valsi chooses commands for a file.
+* Plan family::          Navigate, edit, dispatch and verify tasks.
+* Instruction family::   Find applicable rules and sync instructions.
+* Prompt-file family::   Check skills, subagents and commands.
+* Memory family::        Find stale and duplicate memory entries.
+* Changelog family::     Browse releases and check their order.
+* Decision family::      Track architecture decisions and their status.
+* Overview family::      Navigate headings and links.
+* Cross-artifact graph:: Follow connections between documents.
 * Comments::             Review text, PDFs and images. Leave voice notes.
-* The agent harness::    Artifact application and terminal-native agents.
-* The AAP protocol::     The open wire contract Valsi implements.
-* Developing::           AGENTS.md, CHANGELOG.md, and the metadata rule.
+* The agent harness::    Switch projects, preview terminals and send prompts.
+* The AAP protocol::     Query documents from another process.
+* Developing::           Test Valsi and prepare a release.
 * Index::                Concept index.
 @end menu
 
 @node Introduction
 @chapter Introduction
 
-Peter Naur argued that the real program lives in the programmer's head and the
-files are lossy carriers of it.  As humans and agents share that theory, the
-supporting artifacts matter more.  Today those artifacts are ad-hoc markdown
-files (@file{PLAN.md}, @file{CLAUDE.md}, @file{SKILL.md}, @file{MEMORY.md}).
-Valsi makes the artifacts themselves the core workspace:
+Suppose you are editing @file{PLAN.md} when an agent in another
+repository needs a decision.  Press @kbd{C-c n !} to visit the pending
+question, reply in the terminal and press @kbd{C-c n b} to restore
+your windows and return to the same line in the plan.
+@xref{The agent harness}, for starting and switching sessions.
 
-@example
-Artifact = Data + Grammar + View + Actions + Keymap
-@end example
-
-The grammar is descriptive, not normative: a set of recognizers over plain
-markdown, like a linguist's grammar rather than a validator's schema.  A file
-that only partially matches is not invalid; it resolves less detail and gets
-the subset of views and commands its structure supports.
-
-Valsi's three commitments are @emph{structure over transcripts},
-@emph{control over delegation}, and @emph{files over formats}.  The harness is
-extensible while running: define a grammar, view, and commands live, evaluate,
-and use them --- no rebuild.
+You can work on plans without running an agent.  Press @kbd{C-c n a}
+to find the next actionable task and @kbd{C-c n t} to change its
+checkbox.  The plan stays in ordinary Markdown.  @xref{Plan family}.
 
 @node Installation
 @chapter Installation
 
-@section With Guix
-
-The repository ships @file{valsi.scm}, a package definition and reproducible
-dev shell.
-
-@example
-guix build -f valsi.scm                  # build + byte-compile
-guix shell -D -f valsi.scm -- make check # dev shell + full test suite
-@end example
-
-The Guix package takes the hard dependency set from the
-@code{Package-Requires} header of @file{lisp/valsi.el} (@pxref{Requirements}).
-On top of that it propagates Eat, a pinned Pi 0.80.6 runtime, and Valsi's
-optional read-only AAP artifact extension, so a Guix install has the agent
-terminals working out of the box.  Pi owns its normal authentication, tools,
-permissions, and sessions.
-
 @anchor{Requirements}
 @section Requirements
 
-The hard dependencies are declared in the @code{Package-Requires} header of
-@file{lisp/valsi.el}; that header is the single source of truth for the
-version, URL, and dependencies, and @code{make verify-meta} checks the Guix
-package, MELPA recipe, and changelog against it.  At the time of writing the
-only hard requirement is Emacs 29.1 or later.  CI runs the full check gate on
-Emacs 29.1 and 30.1.  The headless AAP server used by the Pi extension needs
-native JSON, which Emacs 29 has only when built with libjansson
-(@code{json-available-p}).
+See @code{Package-Requires} in @file{lisp/valsi.el} for the minimum
+Emacs version.  Install @code{markdown-mode} for Markdown highlighting.
+Agent terminals need Eat and an agent CLI such as Pi, Codex or Claude
+Code.  Comments and the headless AAP server require native JSON support.
+Check it with @kbd{M-: (json-available-p) RET}.
 
-@code{markdown-mode} and Eat are optional and loaded only when present:
-@code{markdown-mode} improves highlighting of artifact buffers, and Eat
-(together with an agent CLI) is needed for the agent terminals
-(@pxref{The agent harness}).  MELPA and source installations obtain those
-separately.
+@section With Guix
 
-@section With MELPA
-
-A recipe is provided under @file{recipes/valsi}.  Once available:
+From the repository root, use @code{guix build} to build Valsi or
+@code{guix install} to add it to your profile.
 
 @example
-M-x package-install RET valsi RET
+guix build -f valsi.scm
+guix install -f valsi.scm
 @end example
+
+The package includes Eat, Pi and the Valsi extension for Pi.  Add
+@code{(require 'valsi)} and @code{(valsi-global-mode 1)} to your Emacs
+init file to enable Valsi.
 
 @section From source
 
-Clone the repository, then:
+To try the sample plan, run this command from the repository root.
 
 @example
-make check           # byte-compile, lint, verify-meta, ERT
-make info            # build doc/valsi.info from doc/valsi.texi
-make run             # launch a demo Emacs with Valsi loaded
+emacs -Q -L lisp -l valsi-demo.el
 @end example
 
-@code{make run} opens the project's @file{PLAN.md}, or @file{examples/PLAN.md}
-when the project has none.
+To use Valsi in your own Emacs, put the following forms in your init
+file and adjust the path to the checkout.
 
-Add @file{lisp/} to your @code{load-path} and @code{(require 'valsi)}.  Enable
-@code{valsi-global-mode} to auto-activate on markdown buffers; the per-artifact
-keymap is on @kbd{C-c n} with a @code{transient} menu on @kbd{C-c n m}.
+@lisp
+(add-to-list 'load-path "/path/to/valsi/lisp")
+(require 'valsi)
+(valsi-global-mode 1)
+@end lisp
 
+@section Keys and appearance
+
+Press @kbd{C-c n m} for the commands available in the current document.
 Press @kbd{H} in a panel or in Browse to list the active Valsi bindings.
 Use @kbd{C-c n h} in Insert, in a source buffer with comments enabled
 or in an agent terminal.  @kbd{M-x valsi-help} checks the current keymaps
@@ -175,81 +146,77 @@ actions and warnings remain available in either setting.
 @node Artifacts and grammars
 @chapter Artifacts and grammars
 
-Every artifact parses to a tree of typed nodes overlaid on the buffer; each
-node keeps its region, so views and edits round-trip losslessly and a parse
-never rewrites unrecognized text (the descriptive invariant, tested as
-@code{parse@tie{}->@tie{}serialize} identity over the whole corpus).
+An @dfn{artifact} is a project document such as @file{PLAN.md} or
+@file{AGENTS.md}.  A @dfn{grammar} recognizes parts of the document,
+such as tasks, dependencies or headings.  Each recognized part becomes
+a node with a type and a position in the text.
 
-Capability follows structure along a six-rung @dfn{degradation ladder}: each
-command declares the rung it needs and is gated or falls back below it.
-Disabling the minor mode leaves the buffer and file byte-identical.
-
-Each grammar carries an @dfn{evidence tier}: @code{standardized} (a documented
-open standard), @code{converging} (a pattern across many independent sources),
-or @code{emergent} (a few repos or one vendor).  Most agent-facing files are
-emergent and are never presented as standards.
+Valsi offers commands based on what it finds.  For example, you can
+toggle a task with no id, but following a dependency requires a
+reference.  Unrecognized text remains editable.  Turning off Valsi
+leaves the contents of the buffer and file unchanged.
 
 @node Plan family
 @chapter Plan family
 
-The flagship grammar recognizes plan/tasks files across the Spec-Kit, Kiro,
-Superpowers, GSD, and plain dialects: task lines and state, ids and sort keys,
-tags, inline dependencies, trace links, file manifests, and verification
-blocks.  It offers navigation, state and structure editing (toggle, insert,
-split, promote/demote, atomic renumber with reference rewriting), a lint +
-flymake backend (dangling deps, duplicate ids, cycles, contradictions), and
-cross-artifact views: trace resolution, a requirements/tasks coverage table,
-staleness against file mtime, a cross-file dashboard, and
-@code{next-actionable} --- the agent-handoff primitive.  Wired to the agent
-core it gains dispatch, a verification runner, and reviewable node-diffs.
+Valsi recognizes plain task lists and the Spec-Kit, Kiro, Superpowers
+and GSD formats.  Use @kbd{C-c n t} to cycle a checkbox through open,
+in progress and done.  Press @kbd{C-c n l} to check for duplicate ids,
+missing dependencies, cycles and inconsistent states.  See
+@file{doc/plan-editing.md} for splitting, moving and renumbering tasks.
 
-The reference documents are @file{doc/plan-editing.md} (editing commands),
-@file{doc/plan-cross-artifact.md} (trace, coverage, and dashboard views), and
-@file{doc/plan-agent.md} (dispatch and review).  Design notes live in
-@file{design/}.
+Use @kbd{C-c n RET} to follow a reference to a file, requirement or
+user story.  @kbd{C-c n d} lists the project's plans.  See
+@file{doc/plan-cross-artifact.md} for coverage and staleness checks.
+
+@code{M-x valsi-plan-dispatch-next} prepares the next actionable task
+in an agent's terminal.  Review and submit the prompt there.
+@code{M-x valsi-plan-run-verification} lets you edit the task's
+verification command before running it.  Use
+@code{M-x valsi-plan-review-update} to compare a proposed plan with
+the original and select changes by task id.  See @file{doc/plan-agent.md}.
 
 @node Instruction family
 @chapter Instruction family
 
-The largest install base and weakest inherent structure --- the degradation
-test.  It recognizes two scope axes: heading @emph{location} and frontmatter
-@emph{glob predicate} (Cursor @code{globs:}, Copilot @code{applyTo:}), plus
-instruction items, emphasis markers, @code{@@imports}, and @code{[[links]]}.
-Commands: effective-instructions-at-point (nearest-wins), a transitive import
-graph, lint, one-source-to-many @code{sync} via an idempotent managed region,
-and scaffold.  The reference document is @file{doc/instruction.md}; design
-notes live in @file{design/}.
+In @file{AGENTS.md} or @file{CLAUDE.md}, run
+@code{M-x valsi-instruction-effective-at-point} to see the heading
+path that applies at point.  In Cursor and Copilot rules the command
+also reports file patterns from @code{globs} or @code{applyTo}.
+
+Use @code{M-x valsi-instruction-import-graph} to trace @code{@@imports}
+and find missing files.  @code{M-x valsi-instruction-sync} copies shared
+rules into a marked region of each selected file, preserving local
+instructions outside it.  See @file{doc/instruction.md}.
 
 @node Prompt-file family
 @chapter Prompt-file family
 
-The one place a near-mandatory schema lives at the top of the file.  One
-grammar, three per-type vocabularies (skill, subagent, command) chosen by a
-pure discriminator over the file's location and frontmatter.  The
-progressive-disclosure load model is first-class: frontmatter is @emph{eager}
-(always in context, the trigger), the body is @emph{lazy} (loaded on trigger).
-Commands: validate (required keys, unknown-key warnings, the
-description-as-trigger lint), complete a known key, @code{test-fire} (would
-this prompt match?), and scaffold a skill directory.  The reference document
-is @file{doc/promptfile.md}; design notes live in @file{design/}.
+In a skill, subagent definition or slash command, run @code{M-x valsi-info}
+to see the detected type and frontmatter fields.  Use @kbd{C-c n l}
+to check the fields and @code{M-x valsi-promptfile-complete-key} to
+insert a missing key.  @code{M-x valsi-promptfile-test-fire} compares
+a sample request with the description by keyword overlap.
+See @file{doc/promptfile.md}.
 
 @node Memory family
 @chapter Memory family
 
-The agent-written store: an @file{MEMORY.md} index of pointer lines over
-per-fact record files, each with typed frontmatter
-(@code{name}/@code{description}/@code{metadata.type} in @code{user},
-@code{feedback}, @code{project}, @code{reference}) and @code{[[wiki-links]]}.
-Beyond follow and backlinks it adds two curation commands that only report,
-never merge: @code{dedupe} (duplicate pointer targets, near-identical record
-descriptions) and @code{stale-check} (pointers whose file is gone, dangling
-links).
+The @file{MEMORY.md} index points to individual records.  Each record
+has a name, description and @code{metadata.type} (@code{user},
+@code{feedback}, @code{project} or @code{reference}).  Follow
+@code{[[wiki-links]]} and use backlinks to see which records refer
+to the current one.
+
+Use @code{dedupe} to find duplicate targets and similar descriptions.
+@code{stale-check} reports missing files and dangling links.  Both
+commands leave the records unchanged.
 
 @node Changelog family
 @chapter Changelog family
 
 @file{CHANGELOG.md} (also @file{HISTORY.md} and @file{NEWS.md}) in the Keep a
-Changelog format; evidence tier @code{standardized}.  The grammar recognizes
+Changelog format use release headings and categories.  Valsi recognizes
 release headings of the form @code{## [1.2.0] - 2026-09-01} and
 @code{## [Unreleased]} (a leading @samp{v} and a missing date are tolerated),
 the six fixed category headings @code{### Added}, @code{Changed},
@@ -268,8 +235,8 @@ The lint only reports; it never rewrites the file.
 @chapter Decision family
 
 Architecture Decision Records under @file{doc/adr/} (also @file{docs/adr/},
-@file{adr/}, or a @file{decisions/} directory) in the Nygard or MADR shape;
-evidence tier @code{standardized}.  The grammar takes the first level-1
+@file{adr/}, or a @file{decisions/} directory) use the Nygard or MADR format.
+The grammar takes the first level-1
 heading as the title, records every other heading as a section, and reads the
 status from whichever comes first: a YAML frontmatter @code{status:} key
 (MADR), an inline @samp{Status: @var{value}} line before the first section
@@ -312,29 +279,24 @@ numbered name, a status, nor a canonical section.
 @node Overview family
 @chapter Overview family
 
-@file{README.md}, @file{ARCHITECTURE.md}, and similar mostly-prose documents
-(@file{OVERVIEW}, @file{GUIDE}, @file{INTRO}); evidence tier
-@code{converging}.  This is the degradation floor: the grammar's match score
-is deliberately low so any more specific grammar wins, but every headed
-markdown file gets a weak overview claim.  It recognizes the heading outline
-(nested sections by level, the first heading as the title), fenced code blocks
-with their language, and inline @code{[label](target)} links.
-
-Commands follow structure: outline and narrowing always; next and previous
-section plus a table-of-contents dashboard (@key{RET} jumps to the section)
-once headings exist; and @code{follow} on a link once links exist, which opens
-a local file target or echoes a URL.  Highlighting is otherwise left to
-@code{markdown-mode}.
+In @file{README.md}, @file{ARCHITECTURE.md} and other Markdown files
+with headings, use @kbd{C-c n n} and @kbd{C-c n p} to move between
+sections.  Press @kbd{C-c n d} for a table of contents and @key{RET}
+to visit a section.  On a link, @kbd{C-c n RET} opens a local file or
+shows the URL.  Valsi uses the overview grammar when no more specific
+grammar matches.
 
 @node Cross-artifact graph
 @chapter Cross-artifact graph
 
-The thesis capstone unifies the per-family links --- instruction
-@code{@@imports}, memory @code{[[wiki]]} links and index pointers, and plan
-path/trace refs plus phase-successor edges --- into one navigable edge list.
-@kbd{RET} on a row visits the source artifact.  Edge sources are pluggable:
-@code{valsi-graph-register-edge-source} takes a function and an optional list
-of grammar IDs; omitting that list accepts every grammar. Each function still
+In a project document, press @kbd{C-c n G} to list connections,
+including instruction imports, memory links, task references and
+successive phases of a plan.  Press @key{RET} to visit the source of
+a connection.
+
+To add a source of connections, use
+@code{valsi-graph-register-edge-source} with a function and an optional
+list of grammar ids.  Omitting the list accepts every grammar.  The function
 receives the file path, but runs in a shared read-only buffer with
 @code{valsi-graph-current-grammar} and @code{valsi-graph-current-tree} bound.
 The tree uses zero-based text offsets. Sources should use this context instead
@@ -392,11 +354,6 @@ only text.  Recordings remain local and submission is manual.
 
 @node The agent harness
 @chapter The Valsi application and agent terminals
-
-ADR 0006 defines Valsi as a Magit-like application for agent artifacts.  The
-project hub, family dashboards, inspectors, cross-artifact graph,
-@code{compilation-mode} verification, and node-diff review are native Emacs
-buffers.  Source artifacts remain ordinary editable Markdown.
 
 @code{M-x valsi} opens the workspace alongside your editor when you have
 multiple working projects or live sessions.  In a single project with
@@ -509,22 +466,15 @@ Buffer edits are reparsed after an idle
 delay; saves and external or agent writes refresh affected rows.  Entering the
 hub reconciles modification times, and unsaved buffers are never overwritten.
 
-The hub is not a generic project manager.  It delegates file selection to
-@code{project-find-file}, directories to @code{project-dired}, version control
-to Magit or Git, verification to @code{compilation-mode}, and optional file
-trees to a user-configured package.
+The hub uses @code{project-find-file} for files, @code{project-dired}
+for directories, Magit or Git for version control and
+@code{compilation-mode} for verification.
 
-Agent conversations run in real terminal-emulator buffers.  Eat is the initial
-terminal backend.  Pi is the default Guix-pinned agent; Codex CLI, Claude Code,
-and custom programs may use the same role with capability-based integration.
-Each process starts at the canonical Emacs project root.
-
-The selected CLI owns its prompt, transcript, tools, diffs, authentication,
-model selection, context display, confirmations, compaction, and sessions.
-Valsi does not parse terminal cells or reproduce those controls.  Normal
-project reads, edits, and commands follow the CLI's own sandbox and approval
-settings; selecting a task or artifact is semantic context rather than a
-per-file permission grant.
+Agent terminals use Eat and start in the project root.  Pi is the
+default CLI.  You can also use Codex CLI, Claude Code or a custom
+program.  Configure authentication, tools and permissions in the CLI.
+Selecting files for a prompt does not restrict the agent's access to
+other project files.  Use separate Git worktrees for independent edits.
 
 Focusing an agent through Valsi restores Eat input, including Meow Insert
 when active.  Set @code{valsi-terminal-agent-auto-input} to nil to preserve
@@ -534,19 +484,11 @@ terminal paste waits up to @code{valsi-terminal-agent-paste-timeout} seconds
 for bracketed paste.  A timeout sends nothing.  Check the terminal and retry.
 Set the timeout to nil to disable this wait.
 
-Artifact handoff is explicit and refuses a reported pending question.
-A command inserts a stable artifact path or task
-identifier into the selected agent prompt without submitting it.  When
-several agents are running in this project, choose the recipient.  Plan
-dispatch labels the receiving agent with the task reference.  Pi can
-resolve richer context through Valsi's extension and AAP.  Other CLIs may use a
-future MCP/AAP face; without it, the reference remains useful plain text.
-
-Plan dispatch prepares an AAP-derived prompt in the terminal.  Task manifests
-inform the prompt but do not restrict normal project exploration.  Structured
-automatic node review requires a real backend callback; Valsi never scrapes
-terminal output to infer completion.  The user can always open node review and
-verification explicitly.
+When several agents are running in the project, choose which one
+should receive a task or document reference.  Valsi pastes the text
+into that terminal for review.  Submit it there when ready.  If the
+agent has reported a pending question, answer it before sending more
+context.  @xref{Plan family}, for verification and review.
 
 Pi chooses its provider and model from its own configuration.  To pin them,
 set @code{:arguments} in the Pi entry of @code{valsi-agent-terminal-backends}
@@ -563,40 +505,31 @@ Explicit @option{--session}, @option{--session-id}, @option{--continue},
 (including short forms) override that selection.  Configuring
 @option{--continue} therefore makes all names continue the latest project
 session again.  @option{--session-dir} changes storage while retaining the
-separate identities.  The session CLI used here is provided by Pi 0.80.6,
-as pinned in @file{valsi.scm}.
-
-Authentication belongs to the CLI.  Pi stores and refreshes its own
-credentials and provides the tested OpenAI Codex via ChatGPT subscription path.
-Valsi never copies tokens or sessions.  Pi's Claude Pro/Max path may draw from
-Anthropic extra usage billed per token rather than included plan limits.
-
-Named project terminal instances appear in the hub.
-Valsi records only identity, backend, task association, process, worktree, and
-structured status.  Writing agents should normally use separate Git worktrees;
-credentials and transcripts remain with each CLI.
-
-Agent execution remains deliberately @emph{outside} the AAP protocol surface.
+separate identities.
 
 @node The AAP protocol
 @chapter The AAP protocol
 
-Valsi is the reference implementation of the Agent Artifact Protocol, an
-LSP-style JSON-RPC protocol for agent artifacts.  A server holds the model,
-parser, and grammars as hot-registrable plugins; the Emacs client renders its
-symbols, diagnostics, and edits.  AAP standardizes the envelope, node model,
-and grammar-declaration --- never the specific grammars.  The specification is
-@file{doc/aap-spec.md} (v0) and a machine-checkable conformance suite runs via
-@code{make conformance}.
+The Agent Artifact Protocol (AAP) lets clients open documents, inspect
+the recognized structure and query available commands.  Emacs calls
+@code{valsi-proto-request} directly.  Other clients can use JSON-RPC
+over standard input and output.
+
+@example
+emacs -Q --batch -L lisp -l valsi-server -f valsi-server-stdio
+@end example
+
+See @file{doc/aap-spec.md} for framing, methods and examples.  Agent
+execution and terminal input stay outside the protocol.
 
 @node Developing
 @chapter Developing
 
-@file{AGENTS.md} at the repository root holds the working rules for
-contributors and coding agents; @file{CHANGELOG.md} records notable changes in
-Keep a Changelog form and is itself a Valsi artifact (@pxref{Changelog
-family}).  Design notes and historical working notes live under
-@file{design/}; the per-family reference documents are under @file{doc/}.
+Run @code{make check} to byte-compile the Lisp files, run Checkdoc,
+verify package metadata and run ERT.  @code{make check-all} also
+runs the Pi extension tests.  Use @code{make conformance} to check the
+protocol and @code{make info} to build this manual.  See
+@file{design/qa-matrix.md} for interactive checks and coverage.
 
 The header of @file{lisp/valsi.el} is the single source of truth for the
 version, URL, and hard dependencies.  @code{make verify-meta}, part of
