@@ -11,6 +11,7 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'valsi)
 (require 'valsi-plan-review)
 (require 'valsi-plan-agent)
 
@@ -28,19 +29,22 @@
           "- [ ] 1.4 Document it\n")
   "The agent's proposed plan: 1.1 modified, 1.2 removed, 1.4 added.")
 
+(defmacro valsi-plan-review-test--with-proposal (proposal &rest body)
+  "Review PROPOSAL against the current buffer and run BODY in the review."
+  (declare (indent 1))
+  `(cl-letf (((symbol-function 'switch-to-buffer) #'ignore)
+             ((symbol-function 'quit-window) #'ignore))
+     (valsi-plan-review-update ,proposal)
+     (unwind-protect
+         (with-current-buffer "*valsi-plan-review*" ,@body)
+       (kill-buffer "*valsi-plan-review*"))))
+
 (defmacro valsi-plan-review-test--with-review (&rest body)
   "Open a review of the fixture edit and run BODY in the review buffer."
   `(with-temp-buffer
      (insert valsi-plan-review-test--old)
-     (let ((target (current-buffer)))
-       (cl-letf (((symbol-function 'switch-to-buffer) #'ignore)
-                 ((symbol-function 'quit-window) #'ignore))
-         (valsi-plan-review-update valsi-plan-review-test--new)
-         (unwind-protect
-             (with-current-buffer "*valsi-plan-review*"
-               (ignore target)
-               ,@body)
-           (kill-buffer "*valsi-plan-review*"))))))
+     (valsi-plan-review-test--with-proposal valsi-plan-review-test--new
+       ,@body)))
 
 (ert-deftest valsi-test-plan-review-diff-kinds ()
   "The node diff reports modified, removed, and added tasks by id."
@@ -123,6 +127,80 @@
      (valsi-plan-review-reject-all)
      (valsi-plan-review-apply)
      (should-not (buffer-modified-p target)))))
+
+(ert-deftest valsi-test-plan-review-narrowed-source ()
+  "Review the full plan while keeping the source restriction and point."
+  (with-temp-buffer
+    (insert valsi-plan-review-test--old)
+    (goto-char (point-min))
+    (forward-line 2)
+    (narrow-to-region (point) (line-beginning-position 2))
+    (search-forward "Write")
+    (let ((position (point))
+          (proposal (string-replace "[ ] 1.1" "[x] 1.1" valsi-plan-review-test--old)))
+      (valsi-plan-review-test--with-proposal proposal
+        (should (= 1 (length valsi-plan-review--changes)))
+        (valsi-plan-review-apply))
+      (should (= position (point)))
+      (should (equal "- [x] 1.1 Write the parser\n" (buffer-string)))
+      (widen)
+      (should (equal proposal (buffer-string))))))
+
+(ert-deftest valsi-test-plan-review-detects-hidden-edit ()
+  "A change outside the visible region invalidates the review."
+  (with-temp-buffer
+    (insert valsi-plan-review-test--old)
+    (goto-char (point-min))
+    (forward-line 2)
+    (narrow-to-region (point) (line-beginning-position 2))
+    (valsi-plan-review-test--with-proposal valsi-plan-review-test--new
+      (with-current-buffer valsi-plan-review--target
+        (save-restriction
+          (widen)
+          (goto-char (point-max))
+          (insert "More notes\n")))
+      (should-error (valsi-plan-review-apply) :type 'user-error)
+      (valsi-plan-review-reject-all)
+      (valsi-plan-review-apply))
+    (should (buffer-narrowed-p))
+    (widen)
+    (should (equal (concat valsi-plan-review-test--old "More notes\n")
+                   (buffer-string)))))
+
+(ert-deftest valsi-test-plan-review-respects-read-only-and-browse ()
+  "Browse allows explicit changes only in originally writable buffers."
+  (dolist (read-only '(nil t))
+    (with-temp-buffer
+      (insert valsi-plan-review-test--old)
+      (setq buffer-read-only read-only)
+      (cl-letf (((symbol-function 'valsi-app-show-command-rail) #'ignore))
+        (valsi-artifact-minor-mode 1)
+        (should buffer-read-only)
+        (valsi-plan-review-test--with-proposal valsi-plan-review-test--new
+          (if read-only
+              (should-error (valsi-plan-review-apply) :type 'buffer-read-only)
+            (valsi-plan-review-apply)))
+        (should buffer-read-only)
+        (should (equal (if read-only valsi-plan-review-test--old
+                         valsi-plan-review-test--new)
+                       (buffer-string)))
+        (valsi-artifact-minor-mode -1)))))
+
+(ert-deftest valsi-test-plan-review-apply-is-atomic ()
+  "A failed change rolls back the full edit."
+  (valsi-plan-review-test--with-review
+   (with-current-buffer valsi-plan-review--target
+     (add-hook 'after-change-functions
+               (lambda (&rest _) (error "Edit failed")) nil t))
+   (should-error (valsi-plan-review-apply))
+   (with-current-buffer valsi-plan-review--target
+     (should (equal valsi-plan-review-test--old (buffer-string))))))
+
+(ert-deftest valsi-test-plan-review-apply-refuses-closed-target ()
+  "A closed source cannot report a successful edit."
+  (valsi-plan-review-test--with-review
+   (kill-buffer valsi-plan-review--target)
+   (should-error (valsi-plan-review-apply) :type 'user-error)))
 
 (ert-deftest valsi-test-plan-review-diff-is-task-level ()
   "Only id-bearing task lines are diffed; added tasks append at the end."

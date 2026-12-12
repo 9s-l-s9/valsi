@@ -17,6 +17,25 @@
 (require 'valsi-node)
 (require 'valsi-project)
 
+(declare-function valsi--call-browse-editable "valsi" (fn))
+
+;;;; Applying reviewed text
+
+(defun valsi-view-apply-text (text &optional save)
+  "Replace the accessible part of the current artifact with TEXT atomically.
+Keep markers in unchanged text and respect preexisting read-only state.
+When SAVE is non-nil, save the buffer as part of the same change group."
+  (let ((edit (lambda ()
+                (atomic-change-group
+                  (replace-region-contents
+                   (point-min) (point-max)
+                   ;; Before Emacs 31 the replacement is a producer.
+                   (if (>= emacs-major-version 31) text (lambda () text)))
+                  (when save (save-buffer))))))
+    (if (fboundp 'valsi--call-browse-editable)
+        (valsi--call-browse-editable edit)
+      (funcall edit))))
+
 ;;;; Faces
 
 (defgroup valsi nil

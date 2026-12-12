@@ -78,7 +78,10 @@ row and `RET` to apply the selected changes together.
   with its own id has a separate row if it also disappears.
 - Headings, prose, fenced examples and tasks without ids stay intact.
 
-If the source changed after review opened, start a fresh review.
+Review covers the entire plan, including text outside a narrowed region.
+Applying edits preserves the source buffer's restriction and Browse state.
+If the source changed after review opened, start a fresh review. Rejecting
+all rows leaves the source untouched, including any edits made meanwhile.
 
 ## Distill
 

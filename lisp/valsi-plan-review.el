@@ -165,7 +165,7 @@ Append additions at the end.  Return OLD-CONTENT unchanged on reject-all."
     ('modified (format "~ %s  =>  %s" (plist-get ch :old) (plist-get ch :new)))))
 
 (defun valsi-plan-review-update (new-content)
-  "Review NEW-CONTENT (an agent's proposed edit) against the current buffer.
+  "Review NEW-CONTENT against the entire buffer, even when narrowed.
 Pops up a review buffer enumerating the task-level changes; accept/reject per
 node, then apply.  With no changes, reports so and does nothing."
   (interactive
@@ -176,7 +176,9 @@ node, then apply.  With no changes, reports so and does nothing."
         (insert-file-contents proposal)
         (buffer-string)))))
   (let* ((target (current-buffer))
-         (old (buffer-string))
+         (old (save-restriction
+                (widen)
+                (buffer-substring-no-properties (point-min) (point-max))))
          (changes (valsi-plan-diff old new-content)))
     (if (null changes)
         (message "Valsi review: no task-level changes")
@@ -250,26 +252,25 @@ node, then apply.  With no changes, reports so and does nothing."
 
 (defun valsi-plan-review-apply ()
   "Apply accepted edits to the target buffer and close the review.
-Refuse when the target buffer changed after the review opened, since the
-changes were computed against the earlier snapshot."
+Refuse edits when the target buffer changed or was killed since the review
+opened.  Rejecting every change always leaves the target untouched."
   (interactive)
   (let* ((accepted (delq nil (mapcar (lambda (row) (and (cdr row) (car row)))
                                      valsi-plan-review--changes)))
          (old valsi-plan-review--old)
-         (result (valsi-plan-apply-changes old accepted))
          (target valsi-plan-review--target))
-    (when (buffer-live-p target)
+    (when accepted
+      (unless (buffer-live-p target)
+        (user-error "Valsi review: the target buffer was closed"))
       (with-current-buffer target
-        ;; A stale snapshot would silently discard the newer edits.
-        (unless (string= old (buffer-string))
-          (user-error "Valsi review: %s changed since the review opened; \
+        (save-restriction
+          (widen)
+          (unless (string= old (buffer-substring-no-properties (point-min) (point-max)))
+            (user-error "Valsi review: %s changed since the review opened; \
 re-run the review" (buffer-name)))
-        ;; Reject-all leaves the buffer untouched, not merely equal.
-        (unless (string= result old)
-          (let ((pt (point)))
-            (erase-buffer)
-            (insert result)
-            (goto-char (min pt (point-max)))))))
+          (let ((result (valsi-plan-apply-changes old accepted)))
+            (unless (string= result old)
+              (valsi-view-apply-text result))))))
     (quit-window)
     (message "Valsi review: applied %d change(s)" (length accepted))))
 

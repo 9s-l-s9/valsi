@@ -596,18 +596,7 @@ Use the full source and refuse modified or externally changed peer buffers."
                   (widen)
                   (unless (equal old (buffer-substring-no-properties (point-min) (point-max)))
                     (user-error "Peer changed during sync: %s" buffer-file-name))
-                  (let ((edit (lambda ()
-                                (atomic-change-group
-                                  (replace-region-contents
-                                   (point-min) (point-max)
-                                   ;; Emacs 31 accepts the text directly;
-                                   ;; earlier versions take a producer.
-                                   (if (>= emacs-major-version 31) new
-                                     (lambda () new)))
-                                  (save-buffer)))))
-                    (if (fboundp 'valsi--call-browse-editable)
-                        (valsi--call-browse-editable edit)
-                      (funcall edit)))))
+                  (valsi-view-apply-text new t)))
               (cl-incf written))))
       (dolist (peer created)
         (when (and (buffer-live-p peer) (not (buffer-modified-p peer)))

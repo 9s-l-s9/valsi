@@ -68,7 +68,8 @@ grammar activates.
 
 ### Fixed
 
-- Plan removals show and remove attached steps, traces and metadata together.
+- Plan review preserves hidden text and supports applying edits in Browse.
+  Removals show and remove attached steps, traces and metadata together.
   Duplicate task ids block ambiguous edits and fenced examples stay intact.
 - Plan moves check dependencies across both complete subtrees. Renumbering
   requires the full plan so hidden ids and references stay consistent.
