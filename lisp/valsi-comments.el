@@ -577,6 +577,7 @@ is sent, never voice files.  Submission is left to the user."
 
 (defvar valsi-comments-panel-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (dolist (binding '(("n" . valsi-comments-next) ("p" . valsi-comments-previous)
                        ("RET" . valsi-comments-activate) ("r" . valsi-comment-reply)
                        ("TAB" . forward-button) ("<backtab>" . backward-button)
@@ -599,6 +600,7 @@ is sent, never voice files.  Submission is left to the user."
 
 (defvar valsi-comments-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
     (define-key map (kbd "C-c n ;") #'valsi-comment-add)
     (define-key map (kbd "C-c n C") #'valsi-comments)
     (define-key map (kbd "C-c n v") #'valsi-comment-voice)

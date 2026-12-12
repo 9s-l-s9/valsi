@@ -292,6 +292,7 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
 
 (defvar valsi-terminal-agent-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
     ;; Only complete Valsi prefix sequences are captured.  All ordinary
     ;; terminal and CLI keys remain owned by Eat and the agent.
     (define-key map (kbd "C-c n c") #'valsi-hub)

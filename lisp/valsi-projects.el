@@ -520,6 +520,7 @@ A project with a running agent must be stopped explicitly before removal."
 
 (defvar valsi-projects-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (dolist (binding '(("n" . valsi-projects-next) ("p" . valsi-projects-previous)
                        ("RET" . valsi-projects-activate) ("TAB" . valsi-view-toggle-section)

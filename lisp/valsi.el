@@ -296,6 +296,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
 
 (defvar valsi-artifact-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
     (define-key map (kbd "<escape>") #'valsi-enter-browse)
     (define-key map (kbd "M-n") #'valsi-menu)
     (define-key map (kbd "C-c n n") #'valsi-next)
@@ -339,6 +340,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
 
 (defvar valsi-browse-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (define-key map (kbd "n") #'valsi-next)
     (define-key map (kbd "p") #'valsi-previous)
     (define-key map (kbd "t") #'valsi-toggle)
@@ -576,6 +578,7 @@ a keymap (\\{valsi-artifact-mode-map})."
 
 (defvar valsi-outline-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (define-key map (kbd "n") #'forward-button)
     (define-key map (kbd "p") #'backward-button)
@@ -710,6 +713,7 @@ buffer text, only runs for markdown files."
 
 (defvar valsi-global-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
     (define-key map (kbd "C-c n P") #'valsi-projects)
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n A") #'valsi-agents)

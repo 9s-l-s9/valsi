@@ -598,6 +598,7 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
 
 (defvar valsi-agents-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (dolist (binding '(("n" . valsi-agents-next) ("p" . valsi-agents-previous)
                        ("]" . valsi-agents-next-project) ("[" . valsi-agents-previous-project)
                        ("+" . valsi-agents-add-project) ("R" . valsi-agents-add-remote)

@@ -19,11 +19,65 @@
                     valsi-plan-review-mode valsi-projects-mode))
       (with-temp-buffer
         (funcall mode)
+        (should (eq (key-binding (kbd "H")) #'valsi-help))
         (should (eq (get-text-property 0 'face header-line-format) 'valsi-title-face))
         (should (equal (alist-get 'button face-remapping-alist) '(valsi-action-face)))
         (should (local-variable-p 'line-spacing))
         (fundamental-mode)
         (should (equal face-remapping-alist base))))))
+
+(ert-deftest valsi-view-keys-respect-local-maps-and-context ()
+  "Describe effective actions, including different hub and sidebar keys."
+  (with-temp-buffer
+    (valsi-app-mode)
+    (let ((bindings (valsi-view--key-bindings)))
+      (should (eq (cdr (assoc "n" bindings)) #'forward-button))
+      (should-not (assoc "l" bindings))
+      (should (eq (cdr (assoc "M-n" bindings)) #'valsi-app-menu)))
+    (setq valsi-app--compact t)
+    (let ((overriding-local-map (make-sparse-keymap)))
+      (define-key overriding-local-map (kbd "n") #'ignore)
+      (should-not (assoc "n" (valsi-view--key-bindings))))
+    (should (eq (cdr (assoc "l" (valsi-view--key-bindings))) #'valsi-lint))))
+
+(ert-deftest valsi-view-keys-preserve-printable-input ()
+  "Reserve H for direct navigation and leave ordinary input intact."
+  (dolist (mode '(valsi-comments-mode valsi-terminal-agent-mode))
+    (with-temp-buffer
+      (funcall mode 1)
+      (should (eq (key-binding (kbd "H")) #'self-insert-command))
+      (let ((bindings (valsi-view--key-bindings)))
+        (should (eq (cdr (assoc "C-c n h" bindings)) #'valsi-help))
+        (should-not (assoc "H" bindings)))))
+  (with-temp-buffer
+    (insert "# Plan\n\n- [ ] T001 Check\n")
+    (valsi-artifact-minor-mode 1)
+    (should (eq (key-binding (kbd "H")) #'valsi-help))
+    (valsi-enter-insert)
+    (should (eq (key-binding (kbd "H")) #'self-insert-command))
+    (should (eq (key-binding (kbd "C-c n h")) #'valsi-help))))
+
+(ert-deftest valsi-view-help-opens-documentation-from-the-selected-row ()
+  "Expose documentation without running a command on behalf of the user."
+  (save-window-excursion
+    (with-temp-buffer
+      (valsi-comments-panel-mode)
+      (let ((source (current-buffer)) described)
+        (unwind-protect
+            (progn
+              (valsi-help)
+              (should (derived-mode-p 'valsi-keys-mode))
+              (should (eq (key-binding (kbd "H")) #'quit-window))
+              (goto-char (point-min))
+              (re-search-forward "^  D +comment delete")
+              (beginning-of-line)
+              (should (eq (get-text-property (point) 'face) 'valsi-key-face))
+              (cl-letf (((symbol-function 'describe-function)
+                         (lambda (command) (setq described command))))
+                (push-button))
+              (should (eq described #'valsi-comment-delete))
+              (should (buffer-live-p source)))
+          (when (derived-mode-p 'valsi-keys-mode) (kill-buffer)))))))
 
 (ert-deftest valsi-view-panel-keeps-sortable-columns ()
   "Leave column headings in charge of the dashboard header."

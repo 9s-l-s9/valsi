@@ -12,13 +12,16 @@
 ;;; Code:
 
 (require 'tabulated-list)
+(require 'cl-lib)
 (require 'face-remap)
+(require 'button)
 (require 'subr-x)
 (require 'transient)
 (require 'valsi-node)
 (require 'valsi-project)
 
 (declare-function valsi--call-browse-editable "valsi" (fn))
+(defvar valsi-app-minimum-source-width)
 
 ;;;; Applying reviewed text
 
@@ -82,6 +85,11 @@ warnings remain visible.  Reopen a view after changing this setting."
 (defface valsi-action-face
   '((t :underline t))
   "Links and mouse actions in Valsi."
+  :group 'valsi-faces)
+
+(defface valsi-key-face
+  '((t :weight bold))
+  "Key sequences in command lists and legends."
   :group 'valsi-faces)
 
 (defface valsi-current-row-face
@@ -168,6 +176,9 @@ warnings remain visible.  Reopen a view after changing this setting."
 
 ;;;; Read-only views
 
+(defvar-local valsi-view--panel nil
+  "Title of the current Valsi panel, if any.")
+
 (defun valsi-view-title ()
   "Return the common label for Valsi headers."
   (propertize " Valsi " 'face 'valsi-title-face))
@@ -178,11 +189,123 @@ Keep table column headers, document fonts and terminal metrics intact."
   (face-remap-set-base 'button 'valsi-action-face)
   (face-remap-set-base 'hl-line 'valsi-current-row-face)
   (face-remap-set-base 'tabulated-list-fake-header 'valsi-section-face)
-  (setq-local line-spacing 0.18)
+  (setq-local line-spacing 0.18
+              valsi-view--panel (or title "Dashboard"))
   (when title
     (setq-local header-line-format
                 (concat (valsi-view-title) "  "
                         (propertize title 'face 'valsi-section-face)))))
+
+;;;; Contextual key reference
+
+(defvar-local valsi-view-help-source nil
+  "Buffer whose bindings a command rail describes.")
+
+(defvar-local valsi-view-key-command-function nil
+  "Optional function mapping a key description and binding to its action.
+Return nil to omit a binding that is unavailable in this context.")
+
+(defun valsi-view--key-bindings ()
+  "Return live Valsi bindings as pairs of key descriptions and commands.
+Only inspect maps owned by Valsi.  Check each key in the current buffer
+to account for modal editors, local overrides and remappings."
+  (let ((maps (when valsi-view--panel (list (current-local-map))))
+        bindings)
+    (dolist (entry minor-mode-map-alist)
+      (when (and (memq (car entry) '(valsi-global-mode valsi-artifact-minor-mode
+                                    valsi-browse-mode valsi-comments-mode
+                                    valsi-terminal-agent-mode))
+                 (boundp (car entry)) (symbol-value (car entry)))
+        (push (cdr entry) maps)))
+    (dolist (map maps)
+      (pcase-dolist (`(,prefix . ,submap) (accessible-keymaps map))
+        ;; Skip the inherited special-mode and tabulated-list bindings.
+        (unless (equal prefix [remap])
+          (map-keymap-internal
+           (lambda (event binding)
+             (when (and (symbolp binding) (commandp binding)
+                        (not (memq event '(tab wheel-down wheel-up mouse-4 mouse-5))))
+               (let* ((keys (vconcat prefix (vector event)))
+                      (key (key-description keys))
+                      (action (if valsi-view-key-command-function
+                                  (funcall valsi-view-key-command-function key binding)
+                                binding)))
+                 (when (and action (eq binding (key-binding keys)))
+                   (cl-pushnew (cons key action) bindings :test #'equal)))))
+           submap))))
+    (sort bindings (lambda (a b) (string< (car a) (car b))))))
+
+(defun valsi-view--key-row (key command)
+  "Insert KEY and a compact link to the documentation of COMMAND."
+  (let* ((name (symbol-name command))
+         (label (replace-regexp-in-string
+                 "\\`valsi-\\(?:agents-\\|comments-\\|app-\\|terminal-agent-\\|view-\\|plan-review-\\)?"
+                 "" name))
+         (start (point)))
+    (insert (format "  %-8s  " key))
+    (insert (replace-regexp-in-string "-" " " label))
+    (make-text-button start (point) 'face nil 'follow-link t
+                      'help-echo (concat "Describe " name)
+                      'action (lambda (_) (describe-function command)))
+    (put-text-property start (+ start 2 (length key)) 'face 'valsi-key-face)
+    (insert "\n")))
+
+(defun valsi-view--help-display ()
+  "Choose a side for help without squeezing the editing window."
+  (let ((windows (window-list nil 'nomini))
+        (minimum (if (boundp 'valsi-app-minimum-source-width)
+                     valsi-app-minimum-source-width 68)))
+    (if (or (seq-some (lambda (w) (eq (window-parameter w 'window-side) 'right))
+                      windows)
+            (seq-every-p (lambda (w) (or (window-parameter w 'window-side)
+                                         (>= (window-body-width w) (+ 42 minimum))))
+                         windows))
+        '((display-buffer-reuse-window display-buffer-in-side-window)
+          (side . right) (slot . 2) (window-width . 40))
+      '((display-buffer-reuse-window display-buffer-in-side-window)
+        (side . bottom) (slot . 2) (window-height . 0.4)))))
+
+(defvar valsi-keys-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'quit-window)
+    (define-key map (kbd "q") #'quit-window)
+    (define-key map (kbd "n") #'forward-button)
+    (define-key map (kbd "p") #'backward-button)
+    map)
+  "Keymap for the contextual key reference.")
+
+(define-derived-mode valsi-keys-mode special-mode "Valsi-Keys"
+  "Inspect the active Valsi keys and visit command documentation."
+  (valsi-view-setup-panel "Keys")
+  (setq-local word-wrap t truncate-lines nil truncate-partial-width-windows nil)
+  (hl-line-mode 1))
+
+;;;###autoload
+(defun valsi-help ()
+  "List available Valsi keys here.  Click a row or press RET for details."
+  (interactive)
+  (let* ((source (or valsi-view-help-source (current-buffer)))
+         (bindings (and (buffer-live-p source)
+                        (with-current-buffer source (valsi-view--key-bindings)))))
+    (unless bindings (user-error "No Valsi bindings in this buffer"))
+    (let ((buffer (get-buffer-create "*Valsi Keys*")))
+      (with-current-buffer buffer
+        (valsi-keys-mode)
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert (propertize "  RET details   H or q back\n\n" 'face 'valsi-state-face))
+          (let ((groups (seq-group-by (lambda (pair)
+                                        (string-prefix-p "C-c n " (car pair)))
+                                      bindings)))
+            (dolist (prefix '(nil t))
+              (when (and prefix (alist-get nil groups) (alist-get t groups))
+                (insert "\n"))
+              (pcase-dolist (`(,key . ,command) (alist-get prefix groups))
+                (valsi-view--key-row key command))))
+          (goto-char (point-min))
+          (forward-line 2)
+          (set-buffer-modified-p nil)))
+      (pop-to-buffer buffer (valsi-view--help-display)))))
 
 ;;;; Native application sections
 
@@ -401,7 +524,9 @@ Keep project navigation and directory context associated with the source."
                default-directory (buffer-local-value 'default-directory ,source)
                valsi-project-root (with-current-buffer ,source (valsi-project-current-root)))
          (valsi-view-setup-panel "Results")
-         (use-local-map (copy-keymap (current-local-map)))
+         (use-local-map (make-sparse-keymap))
+         (set-keymap-parent (current-local-map) special-mode-map)
+         (local-set-key (kbd "H") #'valsi-help)
          (local-set-key (kbd "P") #'valsi-projects)
          (local-set-key (kbd "w") #'valsi-project-switch)
          (local-set-key (kbd "M-n") #'valsi-project-menu)
@@ -466,6 +591,7 @@ Keep project navigation and directory context associated with the source."
 (defvar valsi-view-list-mode-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map tabulated-list-mode-map)
+    (define-key map (kbd "H") #'valsi-help)
     (define-key map (kbd "n") #'valsi-view-list-next)
     (define-key map (kbd "p") #'valsi-view-list-previous)
     (define-key map (kbd "TAB") #'valsi-view-fold-at-point)

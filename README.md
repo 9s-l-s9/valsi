@@ -83,6 +83,11 @@ Manually:
 
 ## Usage
 
+Press `H` in a Valsi panel or in Browse to see the keys available here.
+While editing, commenting in a source file or typing in an agent terminal,
+use `C-c n h`. Select a row with `n` or `p` and press `RET`, or click it,
+to read the command documentation. `H` or `q` closes the key list.
+
 Valsi keeps actions, key hints and warnings visible. For extra details
 such as comment timestamps, image coordinates, release dates and project
 statistics, set `(setq valsi-show-metadata t)` and reopen the view.

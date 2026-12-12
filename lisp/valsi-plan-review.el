@@ -199,6 +199,7 @@ node, then apply.  With no changes, reports so and does nothing."
 
 (defvar valsi-plan-review-mode-map
   (let ((m (make-sparse-keymap)))
+    (define-key m (kbd "H") #'valsi-help)
     (define-key m (kbd "t") #'valsi-plan-review-toggle)
     (define-key m (kbd "TAB") #'valsi-plan-review-toggle)
     (define-key m (kbd "a") #'valsi-plan-review-accept-all)

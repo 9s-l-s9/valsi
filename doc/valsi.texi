@@ -146,6 +146,13 @@ Add @file{lisp/} to your @code{load-path} and @code{(require 'valsi)}.  Enable
 @code{valsi-global-mode} to auto-activate on markdown buffers; the per-artifact
 keymap is on @kbd{C-c n} with a @code{transient} menu on @kbd{C-c n m}.
 
+Press @kbd{H} in a panel or in Browse to list the active Valsi bindings.
+Use @kbd{C-c n h} in Insert, in a source buffer with comments enabled
+or in an agent terminal.  @kbd{M-x valsi-help} checks the current keymaps
+so that a binding shadowed by another mode is omitted.  Move with @kbd{n}
+and @kbd{p}.  Click or press @kbd{RET} to read a command's documentation.
+Press @kbd{q} or @kbd{H} to return.
+
 By default Valsi hides comment timestamps, image coordinates, release
 dates in tables and secondary counts.  Set @code{valsi-show-metadata}
 to @code{t} and reopen the view to include these details.  Navigation,

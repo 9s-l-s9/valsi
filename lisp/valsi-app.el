@@ -652,6 +652,18 @@ snapshot replaces `valsi-app--entries'."
          tree source 1
          (pcase layout ('narrow 6) ('medium 10) (_ 14)))))))
 
+(defun valsi-app--key-command (key binding)
+  "Resolve KEY with BINDING to its action in the hub or sidebar."
+  (cond
+   ((not (eq binding #'valsi-app-context-command)) binding)
+   (valsi-app--compact
+    (nth 3 (seq-find (lambda (item) (equal key (cadr item)))
+                     valsi-app--artifact-command-hints)))
+   (t (pcase key
+        ("n" #'forward-button)
+        ("p" #'backward-button)
+        ("t" #'valsi-view-toggle-section)))))
+
 (defun valsi-app-context-command ()
   "Run the one-key contextual artifact command from the compact sidebar."
   (interactive)
@@ -664,9 +676,7 @@ snapshot replaces `valsi-app--entries'."
           (_ (user-error "%s is contextual to the artifact sidebar" key)))
       (unless (buffer-live-p valsi-app--source-buffer)
         (user-error "The sidebar has no live source artifact"))
-      (let* ((hint (seq-find (lambda (item) (equal key (cadr item)))
-                             valsi-app--artifact-command-hints))
-             (command (nth 3 hint)))
+      (let ((command (valsi-app--key-command key #'valsi-app-context-command)))
         (unless (and command (commandp command))
           (user-error "No contextual action for %s" key))
         (with-current-buffer valsi-app--source-buffer
@@ -1057,6 +1067,7 @@ LAYOUT selects the narrow or wide row format."
 
 (defvar valsi-app-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (define-key map (kbd "g") #'valsi-app-refresh)
     (define-key map (kbd "RET") #'valsi-app-activate)
@@ -1091,6 +1102,7 @@ LAYOUT selects the narrow or wide row format."
 (define-derived-mode valsi-app-mode special-mode "Valsi-App"
   "Project-level application hub for Valsi artifacts."
   (valsi-view-setup-panel "Project")
+  (setq-local valsi-view-key-command-function #'valsi-app--key-command)
   (setq-local revert-buffer-function
               (lambda (&rest _) (valsi-app-refresh)))
   (setq-local valsi-view-section-render-function #'valsi-app--render)
@@ -1339,6 +1351,12 @@ FORCE permits an explicit narrow-frame request."
                          (< available 28))))
       (max 24 (min preferred available)))))
 
+(defvar valsi-app-command-rail-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
+    map)
+  "Keymap for the command rail.")
+
 (define-derived-mode valsi-app-command-rail-mode special-mode "Valsi-Keys"
   "Mode for Valsi's non-content command chrome."
   (valsi-view-setup-panel "Keys")
@@ -1442,6 +1460,7 @@ See `valsi-app-rail-hub-hints' for the format."
 (defun valsi-app--render-command-rail (source)
   "Render commands appropriate to primary buffer SOURCE.
 Every hint is validated against SOURCE's live keymaps."
+  (setq valsi-view-help-source source)
   (let ((inhibit-read-only t))
     (erase-buffer)
     (cond

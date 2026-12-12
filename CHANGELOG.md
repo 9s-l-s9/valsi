@@ -9,6 +9,9 @@ grammar activates.
 
 ### Added
 
+- A contextual key list on `H` in Valsi panels and Browse, or `C-c n h`
+  while editing and in terminals. Click a row to read its documentation.
+
 - A compact workspace for remembered projects and local or remote sessions.
   `M-x valsi` opens it when working across several repositories or sessions.
   Click a project to resume it, use its plus to start a session, and fold
