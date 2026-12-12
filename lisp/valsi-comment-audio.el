@@ -74,7 +74,7 @@ The last argument is the absolute file name.  No shell is involved."
 (defun valsi-comment-audio--start ()
   "Start recording a local voice note anchored at the current selection."
   (valsi-comments--ensure)
-  (let* ((anchor (valsi-comment-store-anchor))
+  (let* ((anchor (valsi-comments--anchor))
          (source (current-buffer))
          (path (valsi-comments--file))
          (default-directory (valsi-comment-store-directory))

@@ -9,9 +9,11 @@ grammar activates.
 
 ### Added
 
-- Local Markdown discussions with highlighted quotes, replies, resolution,
-  optional voice notes and explicit text handoff to an agent. The
-  `valsi-comments-mode` minor mode also works independently of grammars.
+- Local discussions on text, Org, Markdown, code, PDF Tools, DocView and
+  images. Select text or mark areas with the mouse. The shared side panel
+  supports editing individual replies, resolving threads, playing voice
+  notes and handing text to an agent. The `valsi-comments-mode` minor mode
+  works independently of grammars.
 
 - `valsi-agents` groups terminals by project, warns about shared directories
   and lets users open agents alongside each other. `C-c n !` visits agents

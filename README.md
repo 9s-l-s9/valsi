@@ -31,8 +31,8 @@ Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same d
 - **Keep context close to the work.** Run an agent CLI in an Emacs terminal,
   hand it explicit artifact context and use structured review views for edits.
   The CLI owns its tools and sessions; Valsi owns the artifact workspace.
-- **Review Markdown in place.** Comment on a passage, reply, resolve a thread
-  or add a voice note. The source stays unchanged.
+- **Review text, PDFs and images in place.** Comment on a passage or a
+  diagram, edit a reply or leave a voice note. The source stays unchanged.
 
 ## How it fits together
 
@@ -61,7 +61,7 @@ Emacs 29.1 or later, as declared in the `Package-Requires` header of
 dependencies).  markdown-mode and Eat are optional; the terminal-agent
 integration uses Eat plus an agent CLI (Pi is the tested default; Codex
 CLI and Claude Code also work).  Guix is convenient but not required.
-The headless AAP server used by the Pi extension needs native JSON, which
+The comment store and the headless AAP server need native JSON, which
 Emacs 29 has only when built with libjansson (`json-available-p`).
 
 ## Installation
@@ -115,30 +115,48 @@ terminals, with single-key navigation (`n`/`p`, `TAB`, `RET`, `g`,
 terminal; the CLI keeps its own prompt, tools, and credentials, and
 Valsi hands it artifact context rather than wrapping it.
 
-### Commenting on Markdown
+### Commenting on text, PDFs and images
 
-Select a passage and press `C-c n ;`. With no selection, Valsi comments on
-the current line. The source gets a highlighted quote and a numbered marker.
-Click the marker or press `C-c n C` to focus the comments beside the file. Browse also offers
-`;` and `C` directly. This works in read-only files.
+Press `C-c n C` to open Comments beside the file. Select a passage and
+click **+ Comment**, or press `C-c n ;` directly in the source. In graphical
+Emacs you can also **Ctrl+Shift+click** or **Ctrl+Shift+drag** with the
+left mouse button. Browse offers `;` and `C` as shortcuts.
 
-`valsi-global-mode` enables comments for local Markdown files, including
-those with no matching grammar. For comments alone, use
+| Source | What the comment refers to |
+| --- | --- |
+| Markdown, Org, source code and other text | Selection or current line. Click a numbered marker at line end to read the discussion. |
+| PDF Tools | Selected PDF text, a point or rectangle, or the current page. Clicking the heading revisits the selection. |
+| DocView | Current page or an area marked with the mouse. |
+| Image mode | The whole image, a point or a rectangle. Positions scale with zoom. |
+
+Use an uncropped, unrotated single page or image for mouse areas.
+On PNG and JPEG displays with SVG support, visiting a marked area shows
+a temporary outline. Other image formats support scrolling to the area.
+PDF Tools is optional. Comments work in read-only buffers.
+
+`valsi-global-mode` enables comments in these local files independently
+of artifact grammars. For comments alone, use
 `M-x valsi-global-comments-mode` or `M-x valsi-comments-mode` in one buffer.
+The visible panel follows file changes in the window that opened it.
+It shares the right side window at slot 0. Override placement with
+`display-buffer-alist` or `valsi-comments-display-action`.
 
 | Key in Comments | Action |
 | --- | --- |
-| `n` / `p`, `RET` | Select a discussion and visit the passage |
-| `r`, `e` | Reply or edit the last message |
+| `n` / `p`, `RET` | Select a discussion and visit its location |
+| `TAB` / `Shift+TAB`, `RET` | Move between buttons and activate one |
+| `+`, `R` | Add a comment or move the selected one to the current source selection |
+| `r`, `e` | Reply or edit the message at point (defaults to the last message) |
 | `d`, `a` | Resolve or reopen, switch between open and all threads |
 | `@`, `C-u @` | Paste one discussion or all open ones into an agent prompt for review |
 | `v` | Play or stop the selected voice note |
 | `D` | Confirm deletion of the thread and its audio |
 | `g`, `q` | Refresh or close the panel |
 
-After edits Valsi looks for the original quote and its context. If a location
-is uncertain, the panel shows **Unplaced**. Select the new passage in the
-source and press `C-u C-c n ;` to reattach the discussion.
+After text edits Valsi looks for the original quote and its context.
+Ambiguous passages and changed document or image files appear as
+**Unplaced**. Select a new location and click **Reattach**, or use
+`C-u C-c n ;` in the source. For mouse areas use `C-u` before the gesture.
 
 To leave a voice note, press `C-c n v` in the source to start recording,
 then repeat to save. `C-u C-c n v` discards the recording. The defaults use
@@ -149,8 +167,8 @@ Threads, quotes, short surrounding excerpts and WAV files live locally under
 `valsi-comments-directory`, by default `valsi/comments/` inside the Emacs
 configuration directory. The canonical file path identifies the discussion
 list, so moving a file to a new path starts a separate list. Handoff includes
-the path, quote and discussion text. Audio stays local and Valsi never
-submits the agent prompt.
+the path, location, any selected quote and discussion text. Files stay local
+and Valsi never submits the agent prompt.
 
 ### Managing agents
 

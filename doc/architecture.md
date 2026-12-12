@@ -38,6 +38,11 @@ ADR 0011 keeps local review threads independent of grammar detection.
 `valsi-comment-audio` module runs local WAV tools on demand. Explicit text
 handoff uses the existing terminal boundary.
 
+ADR 0012 adds viewer-specific anchors via `valsi-comment-media`. PDF Tools
+remains optional. DocView and Image mode use the same local store and panel.
+The panel uses standard Emacs display rules. Automatic artifact chrome
+respects an occupied side window.
+
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
 agent loop remain historical/test source outside the product load graph. The
 Pi extension separates the read-only AAP artifact tool from Eat status events.

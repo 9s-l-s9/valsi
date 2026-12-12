@@ -53,7 +53,7 @@ file stays ordinary, diffable, and portable.
 * Decision family::      ADR/MADR records under doc/adr/.
 * Overview family::      README.md, ARCHITECTURE.md: the degradation floor.
 * Cross-artifact graph:: The thesis capstone.
-* Comments::             Review passages and leave voice notes.
+* Comments::             Review text, PDFs and images. Leave voice notes.
 * The agent harness::    Artifact application and terminal-native agents.
 * The AAP protocol::     The open wire contract Valsi implements.
 * Developing::           AGENTS.md, CHANGELOG.md, and the metadata rule.
@@ -318,23 +318,38 @@ fenced examples and unrelated prose do not become edges. Failures appear as
 @samp{error} rows alongside the successfully collected edges.
 
 @node Comments
-@chapter Reviewing Markdown
+@chapter Reviewing text, PDFs and images
 
 Select a passage and press @kbd{C-c n ;} to comment.  Without a region,
 the comment covers the current line.  @kbd{C-c n C} opens the comment panel.
 In Browse, @kbd{;} and @kbd{C} are shortcuts.  @code{valsi-global-mode}
-includes comments on ordinary local Markdown.  For comments alone, enable
+includes comments on local text, code, Org, Markdown, PDF Tools, DocView
+and Image mode buffers.  For comments alone, enable
 @code{valsi-global-comments-mode} or @code{valsi-comments-mode} in one file.
 
+Click @samp{+ Comment} to discuss the selection in the source window.
+PDF Tools supports native text selections.  With no selection the comment
+refers to the current document page or the entire image.  Hold Ctrl and
+Shift and click or drag with the left mouse button to mark a point or
+rectangle in an uncropped, unrotated single page or image.  In text the
+same gesture picks a line or passage.  Click a numbered marker at line
+end to open a discussion.  The panel follows file changes in the window
+that opened it.  It normally occupies the right side window in slot 0.
+Customize @code{valsi-comments-display-action} to move it.
+
 In the panel, @kbd{n} and @kbd{p} move between discussions.  @key{RET}
-visits the quote, @kbd{r} replies, @kbd{e} edits the last message, and
+visits the location or activates the button at point.  Use @key{TAB} to
+move between buttons.  @kbd{+} starts a comment, @kbd{r} replies,
+@kbd{e} edits the message at point (defaulting to the last message), and
 @kbd{d} resolves or reopens the discussion.  @kbd{a} toggles the display
 of resolved threads.  @kbd{D} asks before deleting the entire discussion.
 @kbd{g} reloads the list and @kbd{q} closes it.
 
-After edits Valsi checks the quote and its surroundings.  If the panel
-shows @samp{Unplaced}, select the updated text in the source and press
-@kbd{C-u C-c n ;} to reattach the discussion.
+After edits Valsi checks the quote and its surroundings.  Page and image
+locations scale with zoom and require an unchanged file.  If the panel
+shows @samp{Unplaced}, choose the new location in the source and click
+@samp{Reattach} or use @kbd{C-u C-c n ;}.  In the panel @kbd{R} moves
+the selected discussion to the current selection.
 
 Press @kbd{C-c n v} in the source to start recording and repeat to finish.
 Use @kbd{C-u C-c n v} to discard.  In the panel @kbd{v} plays or stops

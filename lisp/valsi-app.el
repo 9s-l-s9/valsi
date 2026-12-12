@@ -1155,9 +1155,9 @@ Return non-nil when the hooks were removed."
   "Reconcile Valsi chrome in FRAME with the primary buffers it displays.
 This is the single invariant governing chrome: the sidebar is visible
 exactly when an artifact buffer is displayed (automatic display on, not
-manually dismissed, frame wide enough); no chrome survives without a
-primary Valsi buffer.  Every entry and exit path — `find-file', hub,
-outline, dashboards, agents, `q', buffer switches — converges here.
+manually dismissed, slot available, frame wide enough).  No chrome
+survives without a primary Valsi buffer.  Every entry and exit path
+converges here.
 Return an artifact buffer whose sidebar must be shown, or nil."
   (let* ((windows (window-list frame 'nomini))
          (artifact (valsi-app--displayed-artifact windows))
@@ -1185,6 +1185,14 @@ Return an artifact buffer whose sidebar must be shown, or nil."
           (delete-window window))))
     (and valsi-app-auto-sidebar
          artifact
+         ;; A user-opened panel (Comments, Ibuffer, Imenu, ...) owns
+         ;; the shared slot until it is closed.
+         (not (seq-some
+               (lambda (window)
+                 (and (window-live-p window) (not (eq window sidebar))
+                      (eq (window-parameter window 'window-side) valsi-app-sidebar-side)
+                      (eq (window-parameter window 'window-slot) 0)))
+               windows))
          (or (not (window-live-p sidebar))
              (not (eq artifact
                       (buffer-local-value 'valsi-app--source-buffer

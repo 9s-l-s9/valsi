@@ -6,7 +6,7 @@
 ;;; Commentary:
 
 ;; One local JSON document per canonical source file.  Comments refer to
-;; quoted text.  A position alone is never evidence after a source edit.
+;; quoted text or a specific revision of a page or image.
 
 ;;; Code:
 
@@ -15,7 +15,7 @@
 (require 'subr-x)
 
 (defgroup valsi-comments nil
-  "Local annotations on text files."
+  "Local annotations on source files, documents and images."
   :group 'valsi)
 
 (defcustom valsi-comments-directory (locate-user-emacs-file "valsi/comments/")
@@ -41,21 +41,37 @@ Source files and their repositories need no additional files."
   "Return non-nil for a positive integer VALUE."
   (and (natnump value) (> value 0)))
 
+(defun valsi-comment-store--anchor-p (anchor)
+  "Check text or visual ANCHOR before saving or displaying it."
+  (and (stringp (plist-get anchor :hash))
+       (stringp (plist-get anchor :quote))
+       (if (plist-member anchor :kind)
+           (let ((areas (plist-get anchor :areas)))
+             (and (member (plist-get anchor :kind) '("image" "pdf" "document"))
+                  (valsi-comment-store--positive-p (plist-get anchor :page))
+                  (member (plist-get anchor :style) '("page" "text" "rectangle"))
+                  (vectorp areas)
+                  (eq (zerop (length areas)) (equal (plist-get anchor :style) "page"))
+                  (seq-every-p
+                   (lambda (area)
+                     (and (vectorp area) (= (length area) 4)
+                          (seq-every-p (lambda (n) (and (numberp n) (<= 0 n 1))) area)))
+                   areas)))
+         ;; Existing text anchors have no kind field.
+         (and (valsi-comment-store--positive-p (plist-get anchor :start))
+              (valsi-comment-store--positive-p (plist-get anchor :line))
+              (stringp (plist-get anchor :before))
+              (stringp (plist-get anchor :after))
+              (not (string-empty-p (plist-get anchor :quote)))
+              (memq (plist-get anchor :unique) '(0 1))))))
+
 (defun valsi-comment-store--thread-p (thread)
   "Check the anchor and discussion in THREAD for validity."
-  (let ((anchor (plist-get thread :anchor))
-        (messages (plist-get thread :messages))
+  (let ((messages (plist-get thread :messages))
         (audio (plist-get thread :audio)))
     (and (natnump (plist-get thread :id))
          (member (plist-get thread :state) '("open" "resolved"))
-         (valsi-comment-store--positive-p (plist-get anchor :start))
-         (valsi-comment-store--positive-p (plist-get anchor :line))
-         (stringp (plist-get anchor :hash))
-         (stringp (plist-get anchor :before))
-         (stringp (plist-get anchor :after))
-         (stringp (plist-get anchor :quote))
-         (not (string-empty-p (plist-get anchor :quote)))
-         (memq (plist-get anchor :unique) '(0 1))
+         (valsi-comment-store--anchor-p (plist-get thread :anchor))
          (or (null audio)
              (and (stringp audio)
                   (string-match-p "\\`voice-[a-zA-Z0-9_-]+\\.wav\\'" audio)))
@@ -144,11 +160,14 @@ Refuse to overwrite changes made by another buffer or Emacs session."
           (goto-char (1+ start))
           (unless (search-forward text nil t) start))))))
 
-(defun valsi-comment-store-anchor ()
-  "Capture the selected text or current line in the original source."
+(defun valsi-comment-store-anchor (&optional bounds)
+  "Capture text at BOUNDS, the selected region or the current line.
+Explicit BOUNDS is a pair of buffer positions."
   (let* ((region (use-region-p))
-         (beg (if region (region-beginning) (line-beginning-position)))
-         (end (if region (region-end) (line-end-position)))
+         (beg (cond (bounds (car bounds)) (region (region-beginning))
+                    (t (line-beginning-position))))
+         (end (cond (bounds (cdr bounds)) (region (region-end))
+                    (t (line-end-position))))
          (quote (buffer-substring-no-properties beg end)))
     (when (string-blank-p quote) (user-error "Select some text to comment on"))
     (save-restriction

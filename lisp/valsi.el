@@ -713,7 +713,7 @@ buffer text, only runs for markdown files."
   :group 'valsi)
 
 (defun valsi--sync-comment-mode ()
-  "Offer comments even when no artifact grammar matches a Markdown file."
+  "Offer local comments independently of artifact grammar detection."
   (valsi-global-comments-mode (if valsi-global-mode 1 -1)))
 
 (add-hook 'valsi-global-mode-hook #'valsi--sync-comment-mode)
