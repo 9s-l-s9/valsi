@@ -68,6 +68,8 @@ grammar activates.
 
 ### Fixed
 
+- Plan removals show and remove attached steps, traces and metadata together.
+  Duplicate task ids block ambiguous edits and fenced examples stay intact.
 - Plan moves check dependencies across both complete subtrees. Renumbering
   requires the full plan so hidden ids and references stay consistent.
 - Release checks require an unindented changelog heading with the exact

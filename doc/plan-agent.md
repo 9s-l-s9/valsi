@@ -66,24 +66,19 @@ Valsi plan review  [t] toggle  [a] accept-all  [r] reject-all  [RET] apply  [q] 
   [x] ~ - [ ] T009 …  =>  - [ ] T009 … edited  ; description changed
 ```
 
-Changes are **keyed by task id**, so the diff is stable under reordering and
-robust to the agent rewriting whole regions. Each row is accepted or rejected
-independently (`t`); `RET` applies only the accepted ones (`valsi-plan-apply-changes`).
+Changes are **keyed by task id**. Each id must be unique in both plans.
+Examples in fenced code blocks do not count as tasks. Use `t` to toggle a
+row and `RET` to apply the selected changes together.
 
-The diff covers **id-bearing task lines only**. Headings, prose, step and
-verify lines under a task, and tasks without an id are neither compared nor
-applied, and an added task is appended at the end of the file rather than at
-its position in the proposal. Accept-all therefore applies every task-level
-change; it does not reproduce the agent's file byte for byte. If the target
-buffer changed after the review opened, `RET` refuses and asks for a fresh
-review instead of overwriting the newer edits.
+- A modification updates the task line in place. Additions go at the end of
+  the plan. Changes to steps or metadata alone do not generate review rows.
+- A removal lists the task's own steps, requirement traces and metadata
+  alongside the task line. Accepting it removes those lines together, so a
+  verification command cannot pass to the preceding task. A nested task
+  with its own id has a separate row if it also disappears.
+- Headings, prose, fenced examples and tasks without ids stay intact.
 
-Two invariants back the UI:
-
-- **Reject-all restores the file byte-identically** — applying no changes returns
-  the original content unchanged (`valsi-test-plan-review-reject-all`).
-- **The diff enumerates exactly the changed tasks** — no more, no less
-  (`valsi-test-plan-node-diff`).
+If the source changed after review opened, start a fresh review.
 
 ## Distill
 
