@@ -444,8 +444,9 @@ A project with a running agent must be stopped explicitly before removal."
                                     (string-match-p (regexp-quote valsi-projects--filter) (downcase root)))) roots)))
     (setq valsi-projects--layout (valsi-app--layout))
     (erase-buffer)
-    (insert (propertize "Valsi  Projects\n" 'face 'bold)
-            (propertize (format "%d working projects\n\n" (length roots)) 'face 'valsi-state-face))
+    (when valsi-show-metadata
+      (insert (propertize (format "%d working projects\n\n" (length roots))
+                          'face 'valsi-state-face)))
     (when valsi-project--load-error
       (insert (propertize (concat "Project declarations: " valsi-project--load-error "\n\n") 'face 'valsi-attention-face)))
     (when valsi-projects--filter (insert "Filter: " valsi-projects--filter "\n\n"))
@@ -535,6 +536,7 @@ A project with a running agent must be stopped explicitly before removal."
 
 (define-derived-mode valsi-projects-mode special-mode "Valsi-Projects"
   "Overview of working projects, their artifacts and terminal agents."
+  (valsi-view-setup-panel "Projects")
   (setq-local valsi-view-section-render-function #'valsi-projects--render)
   (setq-local revert-buffer-function (lambda (&rest _) (valsi-projects-refresh)))
   (add-hook 'kill-buffer-hook #'valsi-projects--unsubscribe nil t)

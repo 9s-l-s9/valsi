@@ -213,17 +213,19 @@ node, then apply.  With no changes, reports so and does nothing."
   "Keymap for `valsi-plan-review-mode'.")
 
 (define-derived-mode valsi-plan-review-mode special-mode "Valsi-Review"
-  "Major mode for reviewing an agent's plan node-diff.")
+  "Major mode for reviewing an agent's plan node-diff."
+  (valsi-view-setup-panel "Plan review"))
 
 (defun valsi-plan-review--refresh ()
   "Redraw the review buffer from `valsi-plan-review--changes'."
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert "Valsi plan review  [t] toggle  [a] accept-all  [r] reject-all  "
+    (insert "[t] toggle  [a] accept-all  [r] reject-all  "
             "[RET] apply  [q] quit\n\n")
     (dolist (row valsi-plan-review--changes)
-      (insert (format "  [%s] %s\n" (if (cdr row) "x" " ")
-                      (valsi-plan-review--kind-label (car row)))))
+      (insert "  " (propertize (if (cdr row) "[x]" "[ ]")
+                               'face (if (cdr row) 'valsi-section-face 'valsi-state-face))
+              " " (valsi-plan-review--kind-label (car row)) "\n"))
     (goto-char (point-min))
     (forward-line 2)))
 

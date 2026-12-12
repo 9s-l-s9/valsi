@@ -11,6 +11,30 @@
 (require 'ert)
 (require 'valsi)
 
+(ert-deftest valsi-view-panel-style-is-local ()
+  "Panels share typography without changing buttons in ordinary buffers."
+  (let ((base (default-value 'face-remapping-alist)))
+    (dolist (mode '(valsi-agents-mode valsi-comments-panel-mode valsi-app-mode
+                    valsi-app-command-rail-mode valsi-outline-mode
+                    valsi-plan-review-mode valsi-projects-mode))
+      (with-temp-buffer
+        (funcall mode)
+        (should (eq (get-text-property 0 'face header-line-format) 'valsi-title-face))
+        (should (equal (alist-get 'button face-remapping-alist) '(valsi-action-face)))
+        (should (local-variable-p 'line-spacing))
+        (fundamental-mode)
+        (should (equal face-remapping-alist base))))))
+
+(ert-deftest valsi-view-panel-keeps-sortable-columns ()
+  "Leave column headings in charge of the dashboard header."
+  (with-temp-buffer
+    (valsi-view-list-mode)
+    (setq-local tabulated-list-use-header-line t
+                tabulated-list-format [("Task" 12 t)])
+    (tabulated-list-init-header)
+    (should (string-match-p "Task" (format "%s" header-line-format)))
+    (should (equal (alist-get 'hl-line face-remapping-alist) '(valsi-current-row-face)))))
+
 (ert-deftest valsi-view-refresh-uses-edited-source ()
   "Refreshing an instruction map reads edits from its original artifact."
   (valsi-init)

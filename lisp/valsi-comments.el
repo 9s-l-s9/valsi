@@ -177,9 +177,9 @@ Include full area coordinates when DETAILED is non-nil."
         (valsi-comments--action
          (format "#%d  %s" id (if (numberp location) (format "L%d" location) location))
          #'valsi-comments-visit)
-      (insert (propertize (format "#%d  Unplaced" id) 'face 'warning)))
+      (insert (propertize (format "#%d  Unplaced" id) 'face 'valsi-attention-face)))
     (when (or valsi-show-metadata (not (valsi-comments--open-p thread)))
-      (insert "  " (propertize (plist-get thread :state) 'face 'shadow)))
+      (insert "  " (propertize (plist-get thread :state) 'face 'valsi-state-face)))
     (when (plist-get thread :audio)
       (insert "  ") (valsi-comments--action "[voice]" #'valsi-comment-play))
     (insert "\n")
@@ -187,17 +187,17 @@ Include full area coordinates when DETAILED is non-nil."
       (insert (propertize (concat "› " (truncate-string-to-width
                                         (string-join (split-string quote) " ")
                                         140 nil nil "…") "\n")
-                          'face 'font-lock-doc-face)))
+                          'face 'valsi-state-face)))
     (cl-loop for entry across (plist-get thread :messages) for i from 0
              for beg = (point) do
              (if (zerop i)
                  (insert (plist-get entry :text))
-               (insert (propertize "↳ " 'face 'shadow)
+               (insert (propertize "↳ " 'face 'valsi-state-face)
                        (string-replace "\n" "\n  " (plist-get entry :text))))
              (insert "  ")
              (valsi-comments--action "Edit" #'valsi-comment-edit i)
              (when valsi-show-metadata
-               (insert "  " (propertize (plist-get entry :date) 'face 'shadow)))
+               (insert "  " (propertize (plist-get entry :date) 'face 'valsi-state-face)))
              (insert "\n")
              (put-text-property beg (point) 'valsi-entry-index i))
     (valsi-comments--action "Reply" #'valsi-comment-reply)
@@ -221,7 +221,7 @@ Include full area coordinates when DETAILED is non-nil."
     (erase-buffer)
     (setq valsi-comments--rows nil)
     (insert (propertize (file-name-nondirectory valsi-comments--source-file)
-                        'face 'bold 'help-echo valsi-comments--source-file) "\n")
+                        'face 'valsi-section-face 'help-echo valsi-comments--source-file) "\n")
     (when valsi-show-metadata
       (let ((open (seq-count #'valsi-comments--open-p threads)))
         (insert (format "%d open · %d resolved\n" open (- (length threads) open)))))
@@ -242,7 +242,7 @@ Include full area coordinates when DETAILED is non-nil."
     (insert (propertize (concat "n/p move   RET visit   e edit\n"
                                 "r reply   d resolve   a open/all\n"
                                 "D delete   g refresh   q close\n")
-                        'face 'shadow))
+                        'face 'valsi-state-face))
     (valsi-comments--goto (if (memq id valsi-comments--rows) id
                             (car valsi-comments--rows)))
     (dolist (window (get-buffer-window-list (current-buffer) 'nomini))
@@ -591,8 +591,8 @@ is sent, never voice files.  Submission is left to the user."
 
 (define-derived-mode valsi-comments-panel-mode special-mode "Valsi-Comments"
   "Review and discuss selections in a source file."
-  (setq-local header-line-format " Valsi · Comments"
-              word-wrap t truncate-lines nil truncate-partial-width-windows nil)
+  (valsi-view-setup-panel "Comments")
+  (setq-local word-wrap t truncate-lines nil truncate-partial-width-windows nil)
   (setq-local emulation-mode-map-alists
               (cons `((t . ,valsi-comments-panel-mode-map)) emulation-mode-map-alists))
   (hl-line-mode 1))

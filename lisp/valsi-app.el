@@ -130,12 +130,12 @@ one-line header."
   :group 'valsi-app)
 
 (defface valsi-entry-face
-  '((t :inherit (font-lock-comment-face italic)))
+  '((t :inherit (valsi-state-face italic)))
   "Face for the pronunciation and definition of the hub's dictionary entry."
   :group 'valsi-app)
 
 (defface valsi-logo-face
-  '((t :inherit (font-lock-function-name-face bold)))
+  '((t :inherit valsi-section-face))
   "Face for the Valsi wordmark in the hub header."
   :group 'valsi-app)
 
@@ -618,7 +618,7 @@ snapshot replaces `valsi-app--entries'."
       (when node-type
         (insert "\n" (propertize
                        (capitalize (symbol-name node-type))
-                       'face 'bold)
+                       'face 'valsi-section-face)
                 "\n")
         (when node-id
           (insert (propertize
@@ -805,7 +805,7 @@ Diagnostics and semantic staleness count only for an open artifact."
   "Insert the hub header for ROOT over RECOGNIZED, MARKDOWN, and AGENTS."
   (insert-text-button "Projects" 'follow-link t
                       'action (lambda (_) (valsi-projects)))
-  (insert " / " (propertize (valsi-app--project-name root) 'face 'bold 'help-echo root) "\n")
+  (insert " / " (propertize (valsi-app--project-name root) 'face 'valsi-section-face 'help-echo root) "\n")
   (when (and valsi-show-metadata valsi-app-dictionary-entry (not valsi-app--compact))
     (valsi-app--insert-dictionary-entry))
   (when valsi-show-metadata
@@ -1090,6 +1090,7 @@ LAYOUT selects the narrow or wide row format."
 
 (define-derived-mode valsi-app-mode special-mode "Valsi-App"
   "Project-level application hub for Valsi artifacts."
+  (valsi-view-setup-panel "Project")
   (setq-local revert-buffer-function
               (lambda (&rest _) (valsi-app-refresh)))
   (setq-local valsi-view-section-render-function #'valsi-app--render)
@@ -1340,6 +1341,7 @@ FORCE permits an explicit narrow-frame request."
 
 (define-derived-mode valsi-app-command-rail-mode special-mode "Valsi-Keys"
   "Mode for Valsi's non-content command chrome."
+  (valsi-view-setup-panel "Keys")
   (valsi-app--install-window-hooks)
   (setq-local valsi-app--command-rail t)
   (setq-local mode-line-format nil)
@@ -1442,7 +1444,6 @@ See `valsi-app-rail-hub-hints' for the format."
 Every hint is validated against SOURCE's live keymaps."
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert (propertize "Valsi KEYS\n\n" 'face 'bold))
     (cond
      ((eq (buffer-local-value 'major-mode source) 'valsi-app-mode)
       (valsi-app--rail-render-hints source valsi-app-rail-hub-hints))

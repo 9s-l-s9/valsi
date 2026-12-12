@@ -17,6 +17,7 @@
 (require 'subr-x)
 (require 'transient)
 (require 'valsi-project)
+(require 'valsi-view)
 
 (defvar eat-terminal)
 (defvar eat-message-handler-alist)
@@ -526,15 +527,15 @@ instance's display, never trigger actions or insert arbitrary text."
       (setq-local header-line-format
                   `("" (:eval (or (and (fboundp 'valsi-agents-header-indicator)
                                       (valsi-agents-header-indicator))
-                                 " Valsi "))
-                    "AGENT · "
+                                 (valsi-view-title)))
+                    ,(propertize "· AGENT · " 'face 'valsi-section-face)
                     ,(string-replace "%" "%%" name)
                     " · "
                     ,(symbol-name backend)
                     " · "
                     ;; Strings in mode-line constructs expand %-sequences.
                     ,(string-replace "%" "%%" project-name)
-                    " · M-n menu "))
+                    ,(propertize " · M-n menu " 'face 'valsi-state-face)))
       (valsi-terminal-agent-mode 1)
       (add-hook 'kill-buffer-hook #'valsi-terminal-agent--changed nil t))
     (puthash (valsi-terminal-agent--key root name)

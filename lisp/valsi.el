@@ -431,15 +431,14 @@ See `valsi-enter-browse-hook'.")
   "Return the header-line string for the current artifact buffer."
   (concat
    (or (valsi-agents-header-indicator)
-       (propertize " Valsi " 'face 'valsi-id-face))
+       (valsi-view-title))
    (when valsi-show-metadata
      (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
-       (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'bold)))
-   (propertize
-    (if (eq valsi--interaction-state 'insert)
-        "· INSERT · ESC browse · M-n menu"
-      "· BROWSE · i edit · SPC menu")
-    'face 'shadow)))
+       (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'valsi-section-face)))
+   (let ((editing (eq valsi--interaction-state 'insert)))
+     (concat (propertize (if editing "· INSERT" "· BROWSE") 'face 'valsi-section-face)
+             (propertize (if editing " · ESC browse · M-n menu" " · i edit · SPC menu")
+                         'face 'valsi-state-face)))))
 
 ;;;; Minor mode
 
@@ -595,7 +594,8 @@ a keymap (\\{valsi-artifact-mode-map})."
 (define-derived-mode valsi-outline-mode special-mode "Valsi-Outline"
   "Sectioned semantic outline of one artifact.
 The single deep rendering of the node tree; the sidebar shows the same
-structure shallowly.")
+structure shallowly."
+  (valsi-view-setup-panel "Outline"))
 
 (defvar-local valsi-outline--source nil)
 
@@ -613,7 +613,7 @@ structure shallowly.")
                        (if file
                            (file-name-nondirectory file)
                          (buffer-name source))))
-             'face 'bold))
+             'face 'valsi-section-face))
     (valsi-view-insert-outline
      (with-current-buffer source (valsi-tree)) source 3)
     (goto-char (point-min))))

@@ -12,6 +12,7 @@
 ;;; Code:
 
 (require 'tabulated-list)
+(require 'face-remap)
 (require 'subr-x)
 (require 'transient)
 (require 'valsi-node)
@@ -54,28 +55,64 @@ warnings remain visible.  Reopen a view after changing this setting."
   "Faces for Valsi artifact views."
   :group 'valsi)
 
+(defface valsi-title-face
+  '((t :weight bold :inverse-video t))
+  "Compact label identifying a Valsi window."
+  :group 'valsi-faces)
+
+(defface valsi-section-face
+  '((t :weight bold))
+  "Headings and primary identifiers."
+  :group 'valsi-faces)
+
+(defface valsi-state-face
+  '((((class color) (min-colors 89) (background light)) :foreground "#565656")
+    (((class color) (min-colors 89) (background dark)) :foreground "#a9a69f")
+    (t :inherit shadow))
+  "Secondary labels, counts and excerpts."
+  :group 'valsi-faces)
+
+(defface valsi-attention-face
+  '((((class color) (min-colors 89) (background light)) :foreground "#7a3a2e" :weight bold)
+    (((class color) (min-colors 89) (background dark)) :foreground "#d98a78" :weight bold)
+    (t :inherit warning :weight bold))
+  "State requiring attention, also indicated by text or a marker."
+  :group 'valsi-faces)
+
+(defface valsi-action-face
+  '((t :underline t))
+  "Links and mouse actions in Valsi."
+  :group 'valsi-faces)
+
+(defface valsi-current-row-face
+  '((((class color) (min-colors 89) (background light)) :background "#ededed" :extend t)
+    (((class color) (min-colors 89) (background dark)) :background "#303030" :extend t)
+    (t :inherit highlight))
+  "Current row in a read-only Valsi panel."
+  :group 'valsi-faces)
+
 (defface valsi-open-face
-  '((t :inherit warning :weight bold))
+  '((t :weight bold))
   "Face for an open task's checkbox."
   :group 'valsi-faces)
 
 (defface valsi-in-progress-face
-  '((t :inherit font-lock-function-name-face :weight bold))
+  '((t :inherit valsi-section-face :underline t))
   "Face for an in-progress task's checkbox."
   :group 'valsi-faces)
 
 (defface valsi-done-face
-  '((t :inherit shadow :strike-through nil))
+  '((t :inherit valsi-state-face :strike-through nil))
   "Face for a completed task line (dimmed)."
   :group 'valsi-faces)
 
 (defface valsi-done-box-face
-  '((t :inherit success :weight bold))
+  '((t :inherit valsi-state-face :weight bold))
   "Face for a done checkbox marker."
   :group 'valsi-faces)
 
 (defface valsi-cancelled-face
-  '((t :inherit shadow :strike-through t))
+  '((t :inherit valsi-state-face :strike-through t))
   "Face for a cancelled task."
   :group 'valsi-faces)
 
@@ -85,64 +122,67 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-id-face
-  '((t :inherit font-lock-constant-face :weight bold))
+  '((t :inherit valsi-section-face))
   "Face for a task id."
   :group 'valsi-faces)
 
 (defface valsi-tag-face
-  '((t :inherit font-lock-type-face :box t))
+  '((t :inherit valsi-state-face))
   "Face for a bracketed tag."
   :group 'valsi-faces)
 
 (defface valsi-story-face
-  '((t :inherit font-lock-keyword-face :box t))
+  '((t :inherit valsi-state-face :weight bold))
   "Face for a user-story tag."
   :group 'valsi-faces)
 
 (defface valsi-dep-face
-  '((t :inherit font-lock-variable-name-face :slant italic))
+  '((t :inherit valsi-state-face :slant italic))
   "Face for an inline dependency clause."
   :group 'valsi-faces)
 
 (defface valsi-trace-face
-  '((t :inherit link :underline t))
+  '((t :inherit valsi-action-face))
   "Face for a trace / requirement / path reference."
   :group 'valsi-faces)
 
 (defface valsi-meta-face
-  '((t :inherit font-lock-doc-face))
+  '((t :inherit valsi-state-face))
   "Face for a group/task meta field label."
   :group 'valsi-faces)
 
 (defface valsi-emphasis-face
-  '((t :inherit error :weight bold))
+  '((t :inherit valsi-attention-face))
   "Face for imperative emphasis markers (IMPORTANT / YOU MUST)."
   :group 'valsi-faces)
 
 (defface valsi-link-face
-  '((t :inherit link))
+  '((t :inherit valsi-action-face))
   "Face for a wiki-style [[link]] or @import."
   :group 'valsi-faces)
 
 (defface valsi-frontmatter-key-face
-  '((t :inherit font-lock-keyword-face))
+  '((t :inherit valsi-section-face))
   "Face for a frontmatter key."
   :group 'valsi-faces)
 
-(defface valsi-section-face
-  '((t :inherit font-lock-keyword-face :weight bold))
-  "Face for headings in native Valsi application buffers."
-  :group 'valsi-faces)
+;;;; Read-only views
 
-(defface valsi-state-face
-  '((t :inherit shadow))
-  "Face for quiet state and count metadata."
-  :group 'valsi-faces)
+(defun valsi-view-title ()
+  "Return the common label for Valsi headers."
+  (propertize " Valsi " 'face 'valsi-title-face))
 
-(defface valsi-attention-face
-  '((t :inherit warning))
-  "Face reserved for state that needs user attention."
-  :group 'valsi-faces)
+(defun valsi-view-setup-panel (&optional title)
+  "Style a Valsi-owned panel and optionally install its TITLE.
+Keep table column headers, document fonts and terminal metrics intact."
+  (face-remap-set-base 'button 'valsi-action-face)
+  (face-remap-set-base 'hl-line 'valsi-current-row-face)
+  (face-remap-set-base 'tabulated-list-fake-header 'valsi-section-face)
+  (setq-local line-spacing 0.18)
+  (when title
+    (setq-local header-line-format
+                (concat (valsi-view-title) "  "
+                        (propertize title 'face 'valsi-section-face)))))
 
 ;;;; Native application sections
 
@@ -360,6 +400,7 @@ Keep project navigation and directory context associated with the source."
          (setq valsi-view--source-buffer ,source
                default-directory (buffer-local-value 'default-directory ,source)
                valsi-project-root (with-current-buffer ,source (valsi-project-current-root)))
+         (valsi-view-setup-panel "Results")
          (use-local-map (copy-keymap (current-local-map)))
          (local-set-key (kbd "P") #'valsi-projects)
          (local-set-key (kbd "w") #'valsi-project-switch)
@@ -441,6 +482,7 @@ Keep project navigation and directory context associated with the source."
 
 (define-derived-mode valsi-view-list-mode tabulated-list-mode "Valsi-List"
   "Base mode for Valsi tabulated agenda/dashboard views."
+  (valsi-view-setup-panel (unless tabulated-list-use-header-line "Dashboard"))
   (use-local-map (copy-keymap valsi-view-list-mode-map))
   (setq tabulated-list-padding 1)
   (add-hook 'tabulated-list-revert-hook #'valsi-view--revert nil t))
