@@ -22,6 +22,7 @@
 (require 'valsi-project)
 (require 'valsi-app-live-refresh)
 (require 'valsi-terminal-agent)
+(require 'valsi-agents)
 
 (declare-function valsi--maybe-enable "valsi")
 (declare-function valsi-enter-insert "valsi")
@@ -114,7 +115,8 @@ path-specific corpus or documentation exceptions."
 (defcustom valsi-app-dictionary-entry
   '("valsi /ˈval.si/ · gismu"
     "x1 is a word meaning x2 in language x3")
-  "Dictionary-entry lines heading the full hub, or nil for a plain header.
+  "Dictionary entry for the full hub when `valsi-show-metadata' is enabled.
+Set to nil for a plain header.
 The first line reads as headword, pronunciation, and word class; the
 headword (text before the first space) is emphasized.  Any further
 lines carry the definition.  The compact sidebar always uses the plain
@@ -128,12 +130,12 @@ one-line header."
   :group 'valsi-app)
 
 (defface valsi-entry-face
-  '((t :inherit (font-lock-comment-face italic)))
+  '((t :inherit (valsi-state-face italic)))
   "Face for the pronunciation and definition of the hub's dictionary entry."
   :group 'valsi-app)
 
 (defface valsi-logo-face
-  '((t :inherit (font-lock-function-name-face bold)))
+  '((t :inherit valsi-section-face))
   "Face for the Valsi wordmark in the hub header."
   :group 'valsi-app)
 
@@ -429,6 +431,7 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
   "Jump to BUTTON's family in the Artifacts section, expanded."
   (let ((id (format "family:%s" (button-get button 'valsi-grammar))))
     (valsi-view-section-expanded-p id nil) ; ensure the state table exists
+    (puthash 'artifacts t valsi-view-section-state)
     (puthash id t valsi-view-section-state)
     (valsi-app--render)
     (goto-char (point-min))
@@ -439,14 +442,15 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
 
 (defun valsi-app--agent-button (button)
   "Focus the terminal agent represented by BUTTON."
-  (let ((buffer (button-get button 'valsi-buffer))
+  (let ((agent (valsi-terminal-agent-get valsi-app--root
+                                         (button-get button 'valsi-agent-name)))
         (root valsi-app--root))
-    (unless (buffer-live-p buffer)
+    (unless agent
       (user-error "Agent %s is stopped; a restarts it, k dismisses it"
                   (button-get button 'valsi-agent-name)))
     (valsi-app-hide-sidebars)
-    (switch-to-buffer buffer)
-    (valsi-app-show-command-rail buffer root)))
+    (valsi-terminal-agent-show agent)
+    (valsi-app-show-command-rail (valsi-terminal-agent-instance-buffer agent) root)))
 
 (defun valsi-app--selected-agent ()
   "Return the registered agent on the current hub row, or nil."
@@ -481,6 +485,8 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
 (defun valsi-app--insert-file (entry root &optional section)
   "Insert artifact ENTRY relative to ROOT, identified within SECTION."
   (let ((file (plist-get entry :file))
+        (state (plist-get entry :state))
+        (summary (plist-get entry :summary))
         (start (point)))
     (insert "  ")
     (insert-text-button
@@ -488,9 +494,11 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
      'follow-link t
      'valsi-file file
      'action #'valsi-app--visit-button)
-    (insert (format "  %-18s%s\n"
-                    (plist-get entry :state)
-                    (or (plist-get entry :summary) "")))
+    (when (and state (or valsi-show-metadata (not (member state '("open" "clean")))))
+      (insert "  " (propertize state 'face 'valsi-state-face)))
+    (when (and summary (not (string-empty-p summary)))
+      (insert "  " (propertize summary 'face 'valsi-state-face)))
+    (insert "\n")
     (add-text-properties
      start (point)
      `(valsi-row-id ,(format "file:%s:%s" (or section 'family) file)))))
@@ -574,6 +582,33 @@ snapshot replaces `valsi-app--entries'."
     (when (cdr valsi-app--entry-index)
       (gethash (expand-file-name file) (cdr valsi-app--entry-index)))))
 
+(defun valsi-app--count-label (count noun &optional plural)
+  "Format COUNT and NOUN, supplying PLURAL for irregular nouns."
+  (format "%d %s" count (if (= count 1) noun (or plural (concat noun "s")))))
+
+(defun valsi-app--state-label (state &optional warnings)
+  "Style the file STATE, including the count of WARNINGS when relevant."
+  (propertize (if (and warnings (equal state "warning"))
+                  (valsi-app--count-label warnings "warning")
+                state)
+              'face
+              (if (member state '("conflict" "missing" "changed on disk" "warning"))
+                  'valsi-attention-face
+                'valsi-state-face)))
+
+(defun valsi-app--context-labels (entry modified)
+  "Describe ENTRY without repeating a MODIFIED flag already shown."
+  (let ((state (plist-get entry :state))
+        (warnings (or (plist-get entry :warnings) 0))
+        (stale (or (plist-get entry :stale) 0)))
+    (delq nil
+          (list (unless (or (equal state "clean") (and modified (equal state "modified")))
+                  (valsi-app--state-label state))
+                (when (> warnings 0)
+                  (valsi-app--state-label "warning" warnings))
+                (when (> stale 0)
+                  (propertize (format "%d stale" stale) 'face 'valsi-state-face))))))
+
 (defun valsi-app--insert-context (layout)
   "Insert active artifact context for responsive sidebar LAYOUT."
   (when-let* ((context (valsi-app--context)))
@@ -598,24 +633,13 @@ snapshot replaces `valsi-app--entries'."
                        (capitalize (symbol-name (or grammar 'generic)))
                        (if (plist-get context :modified) " · modified" ""))
                'face 'valsi-state-face))
-      (when entry
-        (let ((file-state (plist-get entry :state))
-              (warnings (or (plist-get entry :warnings) 0))
-              (stale (or (plist-get entry :stale) 0)))
-          (unless (and (equal file-state "clean")
-                       (= warnings 0) (= stale 0))
-            (insert
-             (propertize
-              (format "  %s%s%s\n"
-                      file-state
-                      (if (> warnings 0)
-                          (format " · %d warnings" warnings) "")
-                      (if (> stale 0) (format " · %d stale" stale) ""))
-              'face 'valsi-attention-face)))))
+      (when-let* (entry
+                  (labels (valsi-app--context-labels entry (plist-get context :modified))))
+        (insert "  " (string-join labels " · ") "\n"))
       (when node-type
         (insert "\n" (propertize
                        (capitalize (symbol-name node-type))
-                       'face 'bold)
+                       'face 'valsi-section-face)
                 "\n")
         (when node-id
           (insert (propertize
@@ -635,7 +659,7 @@ snapshot replaces `valsi-app--entries'."
           (insert "  State  " (format "%s\n" state)))
         (when (and dependencies (not (eq layout 'narrow)))
           (insert "  Needs  " (format "%s\n" dependencies))))
-      (when (and capabilities (eq layout 'wide))
+      (when (and valsi-show-metadata capabilities (eq layout 'wide))
         (insert "\n"
                 (propertize
                  (format "%d semantic actions\n" (length capabilities))
@@ -649,6 +673,18 @@ snapshot replaces `valsi-app--entries'."
          tree source 1
          (pcase layout ('narrow 6) ('medium 10) (_ 14)))))))
 
+(defun valsi-app--key-command (key binding)
+  "Resolve KEY with BINDING to its action in the hub or sidebar."
+  (cond
+   ((not (eq binding #'valsi-app-context-command)) binding)
+   (valsi-app--compact
+    (nth 3 (seq-find (lambda (item) (equal key (cadr item)))
+                     valsi-app--artifact-command-hints)))
+   (t (pcase key
+        ("n" #'forward-button)
+        ("p" #'backward-button)
+        ("t" #'valsi-view-toggle-section)))))
+
 (defun valsi-app-context-command ()
   "Run the one-key contextual artifact command from the compact sidebar."
   (interactive)
@@ -661,9 +697,7 @@ snapshot replaces `valsi-app--entries'."
           (_ (user-error "%s is contextual to the artifact sidebar" key)))
       (unless (buffer-live-p valsi-app--source-buffer)
         (user-error "The sidebar has no live source artifact"))
-      (let* ((hint (seq-find (lambda (item) (equal key (cadr item)))
-                             valsi-app--artifact-command-hints))
-             (command (nth 3 hint)))
+      (let ((command (valsi-app--key-command key #'valsi-app-context-command)))
         (unless (and command (commandp command))
           (user-error "No contextual action for %s" key))
         (with-current-buffer valsi-app--source-buffer
@@ -748,10 +782,8 @@ Diagnostics and semantic staleness count only for an open artifact."
         (states (valsi-app--state-counts items)))
     (string-join
      (delq nil
-           (list (format "%d file%s" (length items)
-                         (if (= (length items) 1) "" "s"))
-                 (and (> warnings 0) (format "%d warning%s" warnings
-                                             (if (= warnings 1) "" "s")))
+           (list (valsi-app--count-label (length items) "file")
+                 (and (> warnings 0) (valsi-app--count-label warnings "warning"))
                  (and (> stale 0) (format "%d stale" stale))
                  (and (not (string-empty-p states)) states)))
      " · ")))
@@ -762,7 +794,7 @@ Diagnostics and semantic staleness count only for an open artifact."
                     (format "family:%s" grammar) nil))
          (start (point))
          (entry (car items)))
-    (insert (propertize (if expanded "  ▾ " "  ▸ ") 'face 'valsi-state-face))
+    (insert "  " (valsi-view-fold-marker expanded) " ")
     (insert-text-button
      (capitalize (symbol-name grammar))
      'follow-link t
@@ -777,6 +809,7 @@ Diagnostics and semantic staleness count only for an open artifact."
     (add-text-properties
      start (point)
      `(valsi-section-id ,(format "family:%s" grammar)
+                       valsi-section-expanded ,expanded
                        valsi-row-id ,(format "family:%s" grammar)))
     (when expanded
       (dolist (item items)
@@ -787,50 +820,50 @@ Diagnostics and semantic staleness count only for an open artifact."
   (sort (hash-table-keys groups)
         (lambda (a b) (string< (symbol-name a) (symbol-name b)))))
 
+(defun valsi-app--insert-dictionary-entry ()
+  "Insert the configured dictionary entry in the full hub."
+  (let* ((head (car valsi-app-dictionary-entry))
+         (split (string-search " " head)))
+    (insert (propertize (substring head 0 split) 'face 'valsi-headword-face))
+    (when split
+      (insert (propertize (substring head split) 'face 'valsi-entry-face)))
+    (dolist (line (cdr valsi-app-dictionary-entry))
+      (insert "\n" (propertize line 'face 'valsi-entry-face)))
+    (insert "\n\n")))
+
 (defun valsi-app--insert-header (root recognized markdown agents)
   "Insert the hub header for ROOT over RECOGNIZED, MARKDOWN, and AGENTS."
   (insert-text-button "Projects" 'follow-link t
                       'action (lambda (_) (valsi-projects)))
-  (insert " / " (valsi-app--project-name root) "\n\n")
-  (if (and valsi-app-dictionary-entry (not valsi-app--compact))
-      (let* ((head (car valsi-app-dictionary-entry))
-             (split (string-search " " head)))
-        (if split
-            (insert (propertize (substring head 0 split)
-                                'face 'valsi-headword-face)
-                    (propertize (substring head split)
-                                'face 'valsi-entry-face)
-                    "\n")
-          (insert (propertize head 'face 'valsi-headword-face) "\n"))
-        (when (cdr valsi-app-dictionary-entry)
-          (insert "\n")
-          (dolist (line (cdr valsi-app-dictionary-entry))
-            (insert (propertize line 'face 'valsi-entry-face) "\n")))
-        (insert "\n\n")
-        (insert (propertize (format "%s\n" (valsi-app--project-name root))
-                            'face 'bold)))
-    (insert (propertize (format "Valsi  %s\n" (valsi-app--project-name root))
-                        'face 'bold)))
-  (insert (propertize
-           (if valsi-app--compact
-               (format "%s\n%d artifacts · %d attention\n"
-                       (valsi-project-label root)
-                       (length recognized)
-                       (length (valsi-app--attention-entries recognized)))
-             (format "%s  ·  %d artifacts  ·  %d markdown  ·  %d agents\n"
-                     (abbreviate-file-name root)
-                     (length recognized) (length markdown) (length agents)))
-           'face 'valsi-state-face))
-  (let ((count (seq-count #'valsi-terminal-agent-attention-p agents)))
-    (when (> count 0)
-      (insert (propertize (format "%d agents need attention\n" count)
-                          'face 'valsi-attention-face))))
+  (insert " / " (propertize (valsi-app--project-name root) 'face 'valsi-section-face 'help-echo root) "\n")
+  (when (and valsi-show-metadata valsi-app-dictionary-entry (not valsi-app--compact))
+    (valsi-app--insert-dictionary-entry))
+  (when valsi-show-metadata
+    (insert (propertize (valsi-project-label root) 'face 'valsi-state-face) "\n"))
+  (if valsi-app--compact
+      (let ((count (length (valsi-app--attention-entries recognized))))
+        (when (or valsi-show-metadata (> count 0))
+          (insert (propertize
+                   (concat (when valsi-show-metadata
+                             (concat (valsi-app--count-label (length recognized) "artifact") " · "))
+                           (format "%d attention\n" count))
+                   'face 'valsi-state-face))))
+    (when valsi-show-metadata
+      (insert (propertize (format "%s · %d markdown · %s\n"
+                                  (valsi-app--count-label (length recognized) "artifact")
+                                  (length markdown)
+                                  (valsi-app--count-label (length agents) "agent"))
+                          'face 'valsi-state-face))))
+  (when (or valsi-app--compact (not (valsi-view-section-expanded-p 'agents t)))
+    (let ((count (seq-count #'valsi-terminal-agent-attention-p agents)))
+      (when (> count 0)
+        (insert (propertize (format "Agents · %d pending\n" count)
+                            'face (valsi-terminal-agent-summary-face agents))))))
   (when valsi-app--refresh-status
-    (insert (propertize
-             (if (eq valsi-app--refresh-status 'refreshing)
-                 "Refreshing artifacts…\n"
-               (concat valsi-app--refresh-status " · g retries\n"))
-             'face 'valsi-state-face)))
+    (if (eq valsi-app--refresh-status 'refreshing)
+        (insert (propertize "Refreshing artifacts…\n" 'face 'valsi-state-face))
+      (insert (propertize valsi-app--refresh-status 'face 'valsi-attention-face)
+              " · g retries\n")))
   (when valsi-app--filter
     (insert (propertize (format "filter: %s\n" valsi-app--filter)
                         'face 'valsi-state-face)))
@@ -862,7 +895,9 @@ LAYOUT selects the narrow or wide row format."
          (add-text-properties
           start (point)
           `(valsi-row-id ,(format "overview:%s" grammar))))))
-   (format "%d families" (hash-table-count groups)) t))
+   (when (or valsi-show-metadata (not (valsi-view-section-expanded-p 'overview t)))
+     (valsi-app--count-label (hash-table-count groups) "family" "families"))
+   t))
 
 (defun valsi-app--insert-attention-section (attention root layout)
   "Insert the Attention section for ATTENTION entries under ROOT.
@@ -878,17 +913,14 @@ LAYOUT caps how many rows are shown before the overflow row."
             (visible (seq-take attention limit)))
        (dolist (entry visible)
          (let ((file (plist-get entry :file))
+               (reason (valsi-app--attention-reason entry))
                (start (point)))
            (insert-text-button
-            (format "  %-18s %s%s"
-                    (valsi-app--attention-reason entry)
+            (format "  %-18s %s"
+                    (valsi-app--state-label reason (plist-get entry :warnings))
                     (if (eq layout 'wide)
                         (file-relative-name file root)
-                      (file-name-nondirectory file))
-                    (if (equal (valsi-app--attention-reason entry) "warning")
-                        (format " · %d warnings" (plist-get entry :warnings))
-                      ""))
-            'face 'valsi-attention-face
+                      (file-name-nondirectory file)))
             'follow-link t 'valsi-file file
             'action #'valsi-app--visit-button)
            (insert "\n")
@@ -902,8 +934,7 @@ LAYOUT caps how many rows are shown before the overflow row."
             'action #'valsi-app--expand-attention)
            (insert "\n")
            (add-text-properties start (point) '(valsi-row-id "attention:more"))))))
-   (format "%d item%s" (length attention)
-           (if (= (length attention) 1) "" "s"))
+   (valsi-app--count-label (length attention) "item")
    t))
 
 (defun valsi-app--expand-attention (_button)
@@ -911,31 +942,19 @@ LAYOUT caps how many rows are shown before the overflow row."
   (setq valsi-app--show-all-attention t)
   (valsi-app--render))
 
-(defun valsi-app--insert-active-section (entries agents root)
-  "Insert the Active section: modified/open ENTRIES and running AGENTS.
-ROOT is the project root; the section is omitted when empty."
+(defun valsi-app--insert-active-section (entries root)
+  "List modified and open artifact ENTRIES under ROOT when present."
   (let ((active (seq-filter
                  (lambda (entry)
                    (member (plist-get entry :state) '("modified" "open")))
                  entries)))
-    (when (or active agents)
+    (when active
       (insert "\n")
       (valsi-view-insert-section
        'active "Active"
        (lambda ()
          (dolist (entry active)
-           (valsi-app--insert-file entry root 'active))
-         (dolist (agent agents)
-           (let ((start (point)))
-             (valsi-app--row
-              (format "active-agent:%s"
-                      (valsi-terminal-agent-instance-name agent))
-              (format "  agent %-12s %s"
-                      (valsi-terminal-agent-instance-name agent)
-                      (or (valsi-terminal-agent-instance-task agent)
-                          (valsi-terminal-agent-status-label agent))))
-             (put-text-property start (point) 'valsi-agent-name
-                                (valsi-terminal-agent-instance-name agent)))))
+           (valsi-app--insert-file entry root 'active)))
        nil t))))
 
 (defun valsi-app--insert-artifacts-section (recognized groups root)
@@ -949,7 +968,9 @@ ROOT is the project root."
            (valsi-app--insert-family
             grammar (reverse (gethash grammar groups)) root))
        (valsi-app--row "artifacts:none" "  No recognized artifacts")))
-   (format "%d files" (length recognized)) t))
+   (when (or valsi-show-metadata (not (valsi-view-section-expanded-p 'artifacts t)))
+     (valsi-app--count-label (length recognized) "file"))
+   t))
 
 (defun valsi-app--insert-markdown-section (markdown root)
   "Insert the collapsed Markdown section for unrecognized MARKDOWN files.
@@ -959,9 +980,7 @@ ROOT is the project root."
    (lambda ()
      (dolist (entry markdown)
        (valsi-app--insert-file entry root 'markdown)))
-   (format "%d unsupported file%s"
-           (length markdown)
-           (if (= (length markdown) 1) "" "s"))
+   (valsi-app--count-label (length markdown) "unsupported file")
    nil))
 
 (defun valsi-app--insert-agents-section (agents layout)
@@ -971,31 +990,32 @@ LAYOUT selects the narrow or wide row format."
    'agents "Agents"
    (lambda ()
      (dolist (instance agents)
-       (let* ((buffer (valsi-terminal-agent-instance-buffer instance))
-              (status (valsi-terminal-agent-status-label instance))
-              (start (point)))
-         (insert "  ")
-         (insert-text-button
-          (valsi-terminal-agent-instance-name instance)
-          'follow-link t 'valsi-buffer buffer
-          'valsi-agent-name (valsi-terminal-agent-instance-name instance)
-          'action #'valsi-app--agent-button)
-         (insert
-          (if (eq layout 'narrow)
-              (format "  %s\n" status)
-            (format "  %-8s %-8s %s\n"
-                    status
-                    (valsi-terminal-agent-instance-backend instance)
-                    (or (valsi-terminal-agent-instance-task instance)
-                        ""))))
+       (let ((name (valsi-terminal-agent-instance-name instance))
+             (detail (and (valsi-terminal-agent--live-p instance)
+                          (valsi-terminal-agent-instance-detail instance)))
+             (task (valsi-terminal-agent-instance-task instance))
+             (start (point)))
+         (insert (valsi-terminal-agent-status-marker instance " ") " " name
+                 "  " (valsi-terminal-agent-status-text instance))
+         (when (and valsi-show-metadata (not (eq layout 'narrow)))
+           (insert "  " (propertize (symbol-name (valsi-terminal-agent-instance-backend instance))
+                                    'face 'valsi-state-face)))
+         (when detail (insert "\n    " (replace-regexp-in-string "[[:cntrl:]]+" " " detail)))
+         (when task
+           (insert (if (or detail (eq layout 'narrow)) "\n    " "  ")
+                   (propertize (replace-regexp-in-string "[[:cntrl:]]+" " " task)
+                               'face 'valsi-state-face)))
+         ;; A wrapped question and its session form one navigation target.
+         (make-text-button start (point) 'follow-link t
+                           'valsi-buffer (valsi-terminal-agent-instance-buffer instance)
+                           'action #'valsi-app--agent-button)
+         (insert "\n")
          (add-text-properties
           start (point)
-          `(valsi-row-id
-            ,(format "agent:%s"
-                     (valsi-terminal-agent-instance-name instance))
-            valsi-agent-name
-            ,(valsi-terminal-agent-instance-name instance))))))
-   (format "%d running" (seq-count #'valsi-terminal-agent--live-p agents)) t))
+          `(valsi-row-id ,(format "agent:%s" name) valsi-agent-name ,name)))))
+   (when (or valsi-show-metadata (not (valsi-view-section-expanded-p 'agents t)))
+     (format "%d running" (seq-count #'valsi-terminal-agent--live-p agents)))
+   t))
 
 (defun valsi-app--insert-project-section ()
   "Insert the Project section and the hub footer key hints."
@@ -1006,10 +1026,9 @@ LAYOUT selects the narrow or wide row format."
      (valsi-app--row "project:buffers" "  b  buffers       T  tree")
      (valsi-app--row "project:agent" "  a  start agent    @  hand off"))
    nil nil)
-  (insert "\n"
-          (propertize
-           "P projects · w switch · TAB fold · RET open · g refresh · ? commands · q quit\n"
-           'face 'valsi-state-face)))
+  (valsi-view-insert-legend
+   '("RET" "open" "TAB" "fold" "P" "projects" "w" "switch")
+   '("g" "refresh" "?" "commands" "H" "keys" "q" "quit")))
 
 (defun valsi-app--render-contents ()
   "Insert the current Valsi hub or sidebar contents."
@@ -1033,21 +1052,23 @@ LAYOUT selects the narrow or wide row format."
     (if valsi-app--compact
         (progn
           (valsi-app--insert-context layout)
-          (insert "\n" (propertize "s hide · c hub · P projects · w switch · ? commands\n"
-                                   'face 'valsi-state-face)))
+          (valsi-view-insert-legend
+           '("s" "hide" "c" "hub")
+           '("P" "projects" "w" "switch")
+           '("?" "commands" "H" "keys")))
+      (when agents
+        (valsi-app--insert-agents-section agents layout)
+        (insert "\n"))
       (valsi-app--insert-overview-section groups layout)
       (when attention
         (insert "\n")
         (valsi-app--insert-attention-section attention root layout))
-      (valsi-app--insert-active-section entries agents root)
+      (valsi-app--insert-active-section entries root)
       (insert "\n")
       (valsi-app--insert-artifacts-section recognized groups root)
       (when (and valsi-app-show-generic-markdown markdown)
         (insert "\n")
         (valsi-app--insert-markdown-section markdown root))
-      (when agents
-        (insert "\n")
-        (valsi-app--insert-agents-section agents layout))
       (insert "\n")
       (valsi-app--insert-project-section))))
 
@@ -1057,6 +1078,7 @@ LAYOUT selects the narrow or wide row format."
 
 (defvar valsi-app-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (define-key map (kbd "g") #'valsi-app-refresh)
     (define-key map (kbd "RET") #'valsi-app-activate)
@@ -1064,6 +1086,8 @@ LAYOUT selects the narrow or wide row format."
     (define-key map (kbd "TAB") #'valsi-view-toggle-section)
     (define-key map (kbd "<backtab>") #'backward-button)
     (define-key map (kbd "a") #'valsi-app-open-agent)
+    (define-key map (kbd "A") #'valsi-agents)
+    (define-key map (kbd "!") #'valsi-agents-next-attention)
     (define-key map (kbd "k") #'valsi-app-stop-agent)
     (define-key map (kbd "N") #'valsi-agent-new)
     (define-key map (kbd "S") #'valsi-agent-switch)
@@ -1078,7 +1102,7 @@ LAYOUT selects the narrow or wide row format."
     (define-key map (kbd "SPC") #'valsi-app-menu)
     (define-key map (kbd "M-n") #'valsi-app-menu)
     (define-key map (kbd "s") #'valsi-app-hide-sidebar)
-    (define-key map (kbd "c") #'valsi)
+    (define-key map (kbd "c") #'valsi-hub)
     (define-key map (kbd "P") #'valsi-projects)
     (define-key map (kbd "w") #'valsi-project-switch)
     (define-key map (kbd "?") #'valsi-app-menu)
@@ -1088,6 +1112,8 @@ LAYOUT selects the narrow or wide row format."
 
 (define-derived-mode valsi-app-mode special-mode "Valsi-App"
   "Project-level application hub for Valsi artifacts."
+  (valsi-view-setup-panel "Project")
+  (setq-local valsi-view-key-command-function #'valsi-app--key-command)
   (setq-local revert-buffer-function
               (lambda (&rest _) (valsi-app-refresh)))
   (setq-local valsi-view-section-render-function #'valsi-app--render)
@@ -1148,13 +1174,24 @@ Return non-nil when the hooks were removed."
             buffer)))
    windows))
 
+(defun valsi-app--sidebar-columns (frame)
+  "Return the width shared by editing windows and our sidebar in FRAME.
+Stacked panels on the opposite side occupy the same columns.  Count
+them once, even when both the workspace and another panel are open."
+  (let ((opposite (if (eq valsi-app-sidebar-side 'right) 'left 'right))
+        (occupied 0))
+    (dolist (window (window-list frame 'nomini))
+      (when (eq (window-parameter window 'window-side) opposite)
+        (setq occupied (max occupied (window-total-width window)))))
+    (- (frame-width frame) occupied)))
+
 (defun valsi-app--sync-chrome (frame)
   "Reconcile Valsi chrome in FRAME with the primary buffers it displays.
 This is the single invariant governing chrome: the sidebar is visible
 exactly when an artifact buffer is displayed (automatic display on, not
-manually dismissed, frame wide enough); no chrome survives without a
-primary Valsi buffer.  Every entry and exit path — `find-file', hub,
-outline, dashboards, agents, `q', buffer switches — converges here.
+manually dismissed, slot available, frame wide enough).  No chrome
+survives without a primary Valsi buffer.  Every entry and exit path
+converges here.
 Return an artifact buffer whose sidebar must be shown, or nil."
   (let* ((windows (window-list frame 'nomini))
          (artifact (valsi-app--displayed-artifact windows))
@@ -1182,11 +1219,19 @@ Return an artifact buffer whose sidebar must be shown, or nil."
           (delete-window window))))
     (and valsi-app-auto-sidebar
          artifact
+         ;; A user-opened panel (Comments, Ibuffer, Imenu, ...) owns
+         ;; the shared slot until it is closed.
+         (not (seq-some
+               (lambda (window)
+                 (and (window-live-p window) (not (eq window sidebar))
+                      (eq (window-parameter window 'window-side) valsi-app-sidebar-side)
+                      (eq (window-parameter window 'window-slot) 0)))
+               windows))
          (or (not (window-live-p sidebar))
              (not (eq artifact
                       (buffer-local-value 'valsi-app--source-buffer
                                           (window-buffer sidebar)))))
-         (valsi-app--sidebar-width-for-frame (frame-width frame))
+         (valsi-app--sidebar-width-for-frame (valsi-app--sidebar-columns frame))
          artifact)))
 
 (defun valsi-app--window-buffer-changed (frame)
@@ -1270,6 +1315,8 @@ target belonging to a different row."
     ("T" "tree" valsi-app-project-tree)
     ("b" "buffers" project-switch-to-buffer)]
    ["Agents"
+    ("A" "all agents" valsi-agents)
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("a" "agent terminal" valsi-app-open-agent)
     ("N" "new named agent" valsi-agent-new)
     ("S" "switch agent" valsi-agent-switch)
@@ -1278,7 +1325,7 @@ target belonging to a different row."
    ["Session"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("c" "project hub" valsi)
+    ("c" "project hub" valsi-hub)
     ("q" "back" quit-window)]])
 
 (define-obsolete-function-alias 'valsi-app-help 'valsi-app-menu "1.1")
@@ -1326,8 +1373,15 @@ FORCE permits an explicit narrow-frame request."
                          (< available 28))))
       (max 24 (min preferred available)))))
 
+(defvar valsi-app-command-rail-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
+    map)
+  "Keymap for the command rail.")
+
 (define-derived-mode valsi-app-command-rail-mode special-mode "Valsi-Keys"
   "Mode for Valsi's non-content command chrome."
+  (valsi-view-setup-panel "Keys")
   (valsi-app--install-window-hooks)
   (setq-local valsi-app--command-rail t)
   (setq-local mode-line-format nil)
@@ -1340,9 +1394,9 @@ shadows Valsi's minor-mode maps makes the shadowed hint disappear instead of
 lying about the key."
   (when (with-current-buffer source
           (eq (key-binding (kbd key)) command))
-    (format "%-4s %s\n"
-            (if (equal key "<escape>") "ESC" key)
-            label)))
+    (concat (propertize (format "%-4s" (if (equal key "<escape>") "ESC" key))
+                        'face 'valsi-key-face)
+            " " (propertize label 'face 'valsi-state-face) "\n")))
 
 (defun valsi-app--rail-render-hints (source hints)
   "Insert the HINTS lines that hold in SOURCE, separating groups.
@@ -1393,11 +1447,13 @@ whose KEY does not resolve to COMMAND in the live buffer are omitted."
     ("g" "refresh" valsi-refresh)
     ("/" "search" isearch-forward)
     gap
-    ("c" "hub" valsi)
+    ("c" "hub" valsi-hub)
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
     ("d" "outline" valsi-outline)
     ("a" "agent" valsi-agent)
+    (";" "comment" valsi-comment-add)
+    ("C" "comments" valsi-comments)
     ("@" "reference" valsi-app-handoff)
     ("s" "context" valsi-app-toggle-sidebar)
     ("q" "back" quit-window)
@@ -1426,9 +1482,9 @@ See `valsi-app-rail-hub-hints' for the format."
 (defun valsi-app--render-command-rail (source)
   "Render commands appropriate to primary buffer SOURCE.
 Every hint is validated against SOURCE's live keymaps."
+  (setq valsi-view-help-source source)
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert (propertize "Valsi KEYS\n\n" 'face 'bold))
     (cond
      ((eq (buffer-local-value 'major-mode source) 'valsi-app-mode)
       (valsi-app--rail-render-hints source valsi-app-rail-hub-hints))
@@ -1504,7 +1560,7 @@ When FORCE is non-nil, honor an explicit request even on a narrow frame."
   (unless valsi-app--updating-sidebar
     (let* ((valsi-app--updating-sidebar t)
            (source (or source (current-buffer)))
-           (frame-columns (frame-width))
+           (frame-columns (valsi-app--sidebar-columns (selected-frame)))
            (sidebar-width
             (valsi-app--sidebar-width-for-frame frame-columns force))
            (root (with-current-buffer source
@@ -1579,13 +1635,29 @@ not restored automatically."
       (valsi-app-show-sidebar (current-buffer) t))))
 
 ;;;###autoload
+(defun valsi-hub ()
+  "Open the artifact hub for the current project."
+  (interactive)
+  (valsi-app--open nil))
+
+;;;###autoload
 (defun valsi (&optional projects)
-  "Open the current project hub, or Projects when outside a project.
-With prefix argument PROJECTS, always show the working-project overview."
+  "Open the workspace for parallel projects or agents.
+With a single project, open its hub.  With prefix argument PROJECTS,
+open the detailed artifact overview.  Lisp callers retain the hub entry."
   (interactive "P")
-  (if (or projects (not (valsi-project-current-root)))
-      (valsi-projects)
-    (valsi-app--open nil)))
+  (let* ((root (unless projects (valsi-project-current-root)))
+         (roots (and (called-interactively-p 'any) (not projects)
+                     (valsi-project-roots))))
+    (cond
+     (projects (valsi-projects))
+     ((or (and roots (seq-some (lambda (other) (not (equal root other))) roots))
+          (and (called-interactively-p 'any)
+               (cdr (seq-filter #'valsi-terminal-agent--live-p
+                                (valsi-terminal-agent-list)))))
+      (valsi-agents (or root (car roots))))
+     (root (valsi-hub))
+     (t (valsi-projects)))))
 
 ;;;###autoload
 (defun valsi-artifacts ()
@@ -1669,9 +1741,11 @@ An empty query clears the filter."
     (call-interactively #'project-dired)))
 
 (defun valsi-app-focus-agent ()
-  "Focus the current project's primary terminal agent."
+  "Focus this agent, the selected agent, or the project primary."
   (interactive)
-  (valsi-agent))
+  (if-let* ((current (valsi-terminal-agent-current)))
+      (valsi-terminal-agent-show current)
+    (valsi-app-open-agent)))
 
 (defun valsi-app-focus-artifacts ()
   "Focus or open the current project's compact artifact index."
@@ -1695,7 +1769,7 @@ An empty query clears the filter."
 This compatibility command no longer creates the former composition layout."
   (interactive)
   (valsi-app-hide-sidebars)
-  (valsi-agent))
+  (valsi-app-focus-agent))
 
 (defun valsi-app--agents-changed ()
   "Redraw live project views after a terminal lifecycle change."

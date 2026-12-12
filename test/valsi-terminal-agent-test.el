@@ -9,40 +9,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'valsi-terminal-agent)
-
-(defmacro valsi-terminal-agent-test--with-root (&rest body)
-  "Run BODY with ROOT bound to a temporary project and fake terminals."
-  (declare (indent 0))
-  `(let* ((root (file-name-as-directory
-                 (file-truename (make-temp-file "valsi-agent-test-" t))))
-          (default-directory root)
-          (before (buffer-list))
-          (valsi-project-root nil)
-          (valsi-project-file nil)
-          (valsi-project--loaded t)
-          (valsi-project--roots nil)
-          (valsi-project-change-hook nil)
-          (valsi-terminal-agent-change-hook nil)
-          (valsi-terminal-agent--instances (make-hash-table :test #'equal)))
-     (unwind-protect
-         (cl-letf (((symbol-function 'valsi-terminal-agent--eat) #'ignore)
-                   ((symbol-function 'valsi-terminal-agent--ensure-program)
-                    (lambda (program _backend) program))
-                   ((symbol-function 'project-current) #'ignore)
-                   ((symbol-function 'eat-make)
-                    (lambda (name &rest _)
-                      (let ((buffer (generate-new-buffer name)))
-                        (make-pipe-process :name name :buffer buffer :noquery t)
-                        buffer))))
-           ,@body)
-       (dolist (buffer (seq-difference (buffer-list) before))
-         (when (buffer-live-p buffer)
-           (when-let* ((process (get-buffer-process buffer)))
-             (delete-process process))
-           (let ((kill-buffer-query-functions nil))
-             (kill-buffer buffer))))
-       (delete-directory root t))))
+(require 'valsi-test-terminal)
 
 (ert-deftest valsi-terminal-agent-test-get-canonicalizes-root ()
   "Lookups without a trailing slash or through a symlink find the agent (#43)."
@@ -171,8 +138,28 @@
       (with-current-buffer (valsi-terminal-agent-instance-buffer instance)
         ;; `format-mode-line' renders nothing in batch mode, so check the
         ;; construct: the label appears only with its % doubled.
-        (should (member (string-replace "%" "%%" label) header-line-format))
-        (should-not (member label header-line-format))))))
+        (should (equal "p%%b" valsi-terminal-agent--short-label))
+        (should (equal (string-replace "%" "%%" label)
+                       (cadr (assq 'valsi-show-metadata header-line-format))))))))
+
+(ert-deftest valsi-terminal-agent-header-tracks-project-name-collisions ()
+  "A newly added checkout must also disambiguate existing terminals."
+  (valsi-terminal-agent-test--with-root
+    (let* ((valsi-project-change-hook '(valsi-terminal-agent--refresh-labels))
+           (first (expand-file-name "one/code/" root))
+           (second (expand-file-name "two/code/" root))
+           (_ (make-directory first t))
+           (_ (make-directory second t))
+           (default-directory first)
+           (agent (save-window-excursion (valsi-agent "primary" 'pi))))
+      (with-current-buffer (valsi-terminal-agent-instance-buffer agent)
+        (should (equal valsi-terminal-agent--short-label "code"))
+        (should (equal (get-text-property 0 'help-echo valsi-terminal-agent--short-label)
+                       first))
+        (valsi-project-register second)
+        (should (equal valsi-terminal-agent--short-label "one/code"))
+        (valsi-project-forget second)
+        (should (equal valsi-terminal-agent--short-label "code"))))))
 
 (ert-deftest valsi-terminal-agent-test-stop-reads-named-agent ()
   "Interactive stop targets the chosen named agent, stopped or live (#39)."

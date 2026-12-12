@@ -15,7 +15,10 @@ SRC = lisp/valsi-project.el lisp/valsi-node.el lisp/valsi-parse.el lisp/valsi-vi
       lisp/valsi-instruction.el lisp/valsi-promptfile.el lisp/valsi-memory.el \
       lisp/valsi-changelog.el lisp/valsi-decision.el lisp/valsi-overview.el \
       lisp/valsi-graph.el \
-      lisp/valsi-terminal-agent.el \
+      lisp/valsi-status.el lisp/valsi-terminal-agent.el \
+      lisp/valsi-compose.el lisp/valsi-agents.el \
+      lisp/valsi-comment-store.el lisp/valsi-comment-media.el \
+      lisp/valsi-comments.el lisp/valsi-comment-audio.el \
       lisp/valsi-app-live-refresh.el lisp/valsi-app.el lisp/valsi-projects.el \
       lisp/valsi-plan-review.el lisp/valsi-plan-agent.el \
       lisp/valsi.el
@@ -106,7 +109,7 @@ verify-meta: ensure-emacs
 	    || { echo "verify-meta: valsi.scm home-page != $$u"; ok=0; }; \
 	  grep -q ":repo \"$$slug\"" recipes/valsi \
 	    || { echo "verify-meta: recipes/valsi :repo != $$slug"; ok=0; }; \
-	  grep -q "^## \[$$v\]" CHANGELOG.md \
+	  awk -v v="[$$v]" '/^##[[:blank:]]/ && $$2 == v { seen = 1 } END { exit !seen }' CHANGELOG.md \
 	    || { echo "verify-meta: CHANGELOG.md has no ## [$$v] entry"; ok=0; }; \
 	  for f in $(TEST_SUPPORT); do \
 	    grep -q "\"$$f\"" recipes/valsi \

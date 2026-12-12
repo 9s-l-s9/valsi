@@ -50,6 +50,8 @@
 (require 'valsi-plan-review)
 (require 'valsi-plan-agent)
 (require 'valsi-terminal-agent)
+(require 'valsi-agents)
+(require 'valsi-comments)
 (require 'valsi-app)
 (require 'transient)
 
@@ -294,6 +296,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
 
 (defvar valsi-artifact-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
     (define-key map (kbd "<escape>") #'valsi-enter-browse)
     (define-key map (kbd "M-n") #'valsi-menu)
     (define-key map (kbd "C-c n n") #'valsi-next)
@@ -310,11 +313,17 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "C-c n D") #'valsi-detect)
     (define-key map (kbd "C-c n r") #'valsi-refresh)
     (define-key map (kbd "C-c n G") #'valsi-graph)
-    (define-key map (kbd "C-c n c") #'valsi)
+    (define-key map (kbd "C-c n c") #'valsi-hub)
     (define-key map (kbd "C-c n P") #'valsi-projects)
+    (define-key map (kbd "C-c n A") #'valsi-agents)
+    (define-key map (kbd "C-c n E") #'valsi-compose)
+    (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n s") #'valsi-app-toggle-sidebar)
     (define-key map (kbd "C-c n @") #'valsi-app-handoff)
+    (define-key map (kbd "C-c n ;") #'valsi-comment-add)
+    (define-key map (kbd "C-c n C") #'valsi-comments)
+    (define-key map (kbd "C-c n v") #'valsi-comment-voice)
     (define-key map (kbd "C-c n ?") #'valsi-describe-grammar)
     (define-key map (kbd "C-c n m") #'valsi-menu)
     map)
@@ -332,6 +341,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
 
 (defvar valsi-browse-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (define-key map (kbd "n") #'valsi-next)
     (define-key map (kbd "p") #'valsi-previous)
     (define-key map (kbd "t") #'valsi-toggle)
@@ -353,10 +363,13 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "P") #'valsi-projects)
     (define-key map (kbd "w") #'valsi-project-switch)
     (define-key map (kbd "q") #'quit-window)
-    (define-key map (kbd "c") #'valsi)
+    (define-key map (kbd "c") #'valsi-hub)
     (define-key map (kbd "d") #'valsi-outline)
     (define-key map (kbd "s") #'valsi-app-toggle-sidebar)
     (define-key map (kbd "a") #'valsi-agent)
+    (define-key map (kbd ";") #'valsi-comment-add)
+    (define-key map (kbd "C") #'valsi-comments)
+    (define-key map (kbd "v") #'valsi-comment-voice)
     (define-key map (kbd "@") #'valsi-app-handoff)
     (define-key map [remap execute-extended-command]
                 #'valsi-browse-execute-extended-command)
@@ -419,16 +432,18 @@ See `valsi-enter-browse-hook'.")
 
 (defun valsi--header-line ()
   "Return the header-line string for the current artifact buffer."
-  (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
-    (concat
-     (propertize " Valsi " 'face 'valsi-id-face)
-     (propertize (format "%s " (or (plist-get d :name) "generic"))
-                 'face 'bold)
-     (propertize
-      (if (eq valsi--interaction-state 'insert)
-          "· INSERT · ESC browse · M-n menu"
-        "· BROWSE · i edit · SPC menu")
-                 'face 'shadow))))
+  (concat
+   (or (valsi-agents-header-indicator)
+       (valsi-view-title))
+   (when valsi-show-metadata
+     (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
+       (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'valsi-section-face)))
+   (let ((editing (eq valsi--interaction-state 'insert)))
+     (concat (propertize (if editing "· INSERT" "· BROWSE") 'face 'valsi-section-face)
+             (when valsi-show-key-hints
+               (propertize (if editing " · ESC browse · C-c n h keys"
+                             " · i edit · H keys")
+                           'face 'valsi-state-face))))))
 
 ;;;; Minor mode
 
@@ -566,6 +581,7 @@ a keymap (\\{valsi-artifact-mode-map})."
 
 (defvar valsi-outline-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (define-key map (kbd "n") #'forward-button)
     (define-key map (kbd "p") #'backward-button)
@@ -584,7 +600,8 @@ a keymap (\\{valsi-artifact-mode-map})."
 (define-derived-mode valsi-outline-mode special-mode "Valsi-Outline"
   "Sectioned semantic outline of one artifact.
 The single deep rendering of the node tree; the sidebar shows the same
-structure shallowly.")
+structure shallowly."
+  (valsi-view-setup-panel "Outline"))
 
 (defvar-local valsi-outline--source nil)
 
@@ -602,9 +619,11 @@ structure shallowly.")
                        (if file
                            (file-name-nondirectory file)
                          (buffer-name source))))
-             'face 'bold))
+             'face 'valsi-section-face))
     (valsi-view-insert-outline
      (with-current-buffer source (valsi-tree)) source 3)
+    (valsi-view-insert-legend
+     '("n/p" "move" "RET" "visit" "H" "keys" "q" "back"))
     (goto-char (point-min))))
 
 (defun valsi-outline ()
@@ -644,11 +663,17 @@ dashboards: same node tree, same sectioned rendering as the sidebar."
     ("%" "progress" valsi-progress)
     ("o" "occur by state" valsi-occur)
     ("l" "lint/validate" valsi-lint)]
+   ["Comments"
+    (";" "comment on selection" valsi-comment-add)
+    ("C" "file comments" valsi-comments)
+    ("v" "start/stop voice note" valsi-comment-voice)]
    ["Views"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("c" "project hub" valsi)
+    ("c" "project hub" valsi-hub)
     ("A" "agent terminal" valsi-agent)
+    ("S" "all agents" valsi-agents)
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("@" "reference to agent" valsi-app-handoff)
     ("d" "artifact outline" valsi-outline)
     ("G" "cross-artifact graph" valsi-graph)
@@ -691,10 +716,30 @@ buffer text, only runs for markdown files."
                 'generic)
       (valsi-artifact-minor-mode 1))))
 
+(defvar valsi-global-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n h") #'valsi-help)
+    (define-key map (kbd "C-c n P") #'valsi-projects)
+    (define-key map (kbd "C-c n w") #'valsi-project-switch)
+    (define-key map (kbd "C-c n A") #'valsi-agents)
+    (define-key map (kbd "C-c n E") #'valsi-compose)
+    (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
+    (define-key map (kbd "C-c n j") #'valsi-agents-jump)
+    (define-key map (kbd "C-c n b") #'valsi-agents-back)
+    map)
+  "Agent navigation available in ordinary buffers with global Valsi.")
+
 ;;;###autoload
 (define-globalized-minor-mode valsi-global-mode
   valsi-artifact-minor-mode valsi--maybe-enable
+  :keymap valsi-global-mode-map
   :group 'valsi)
+
+(defun valsi--sync-comment-mode ()
+  "Offer local comments independently of artifact grammar detection."
+  (valsi-global-comments-mode (if valsi-global-mode 1 -1)))
+
+(add-hook 'valsi-global-mode-hook #'valsi--sync-comment-mode)
 
 (provide 'valsi)
 ;;; valsi.el ends here

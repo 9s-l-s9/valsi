@@ -165,7 +165,13 @@ The `**Verify:**' label itself is dropped; only its body is kept."
          (task (valsi-plan--task-at-line (valsi-node-of-type root 'task))))
     (unless task
       (user-error "No task on this line"))
-    (valsi-terminal-agent-insert (valsi-plan--terminal-prompt root task))
+    (valsi-terminal-agent-insert
+     (valsi-plan--terminal-prompt root task) nil
+     (when-let* ((id (valsi-node-prop task :id)))
+       (format "@task:%s%s" id
+               (if buffer-file-name
+                   (concat " from " (file-name-nondirectory buffer-file-name))
+                 ""))))
     (message "Prepared %s in the agent prompt; review and submit there"
              (or (valsi-node-prop task :id) "task"))))
 

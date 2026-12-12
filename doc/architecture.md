@@ -27,13 +27,46 @@ only explicitly remembered roots in the Emacs state directory. Terminal
 lifecycle and explicit task-status reports update the client views outside AAP.
 See `design/multi-project.md` for the interaction contract and verification.
 
-The later named-instance, collision-warning, and Git-worktree model is
-specified in `design/multi-agent.md`.  It extends this boundary without adding an
-agent messaging or transcript layer.
+ADR 0010 adds a native Agents side window over the same instance registry.
+The terminal layer owns focus, paste readiness and structured lifecycle
+messages. The UI shows shared working directories. Further collision checks
+and explicit worktree creation are described in `design/multi-agent.md`.
+
+ADR 0013 adds the pending agent list, seen state and frame-local navigation
+history. Pi's interactive question tool uses Pi's own dialog. The only
+additional Eat event is the fixed label `blocked`. See the
+[Herdr comparison](../design/herdr-comparison.md) for the feature boundary.
+
+[ADR 0016](adr/0016-terminal-status.md) adds per-process OSC 7501
+reports for terminals without the Pi extension. The reader passes fixed
+states and dialog labels to the same agent registry.
+
+[ADR 0017](adr/0017-agent-drafts.md) keeps editable prompts in Emacs.
+Each draft targets one live instance. The terminal layer checks the
+target and paste mode immediately before handing text to Eat.
+
+[ADR 0014](adr/0014-workspace-and-ssh.md) joins working roots and named
+terminals in a compact workspace. It uses Emacs TRAMP and Eat for explicit
+SSH launches and leaves disconnected project roots untouched on refresh.
+
+ADR 0011 keeps local review threads independent of grammar detection.
+`valsi-comment-store` owns text anchors and local JSON documents.
+`valsi-comments` owns source overlays and the panel. The optional
+`valsi-comment-audio` module runs local WAV tools on demand. Explicit text
+handoff uses the existing terminal boundary.
+
+ADR 0012 adds viewer-specific anchors via `valsi-comment-media`. PDF Tools
+remains optional. DocView and Image mode use the same local store and panel.
+The panel uses standard Emacs display rules. Automatic artifact chrome
+respects an occupied side window.
+
+[ADR 0015](adr/0015-panel-style-and-keys.md) puts presentation and key
+discovery in `valsi-view`. Panel styles stay local to Valsi buffers.
+Editing and terminal modes reserve printable keys for input.
 
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
 agent loop remain historical/test source outside the product load graph. The
-only retained Pi integration is the narrow, read-only AAP artifact extension.
+Pi extension separates the read-only AAP artifact tool from Eat status events.
 
 Normal agent processes receive their normal project capabilities; task
 manifests and selected artifacts provide semantic context rather than per-file

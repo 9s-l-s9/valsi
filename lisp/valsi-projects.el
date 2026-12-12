@@ -207,7 +207,7 @@ being replaced, which keeps it in its saved state."
   (interactive)
   (let ((root (valsi-projects--selected-root)))
     (valsi-project-switch root)
-    (let ((default-directory root)) (valsi))))
+    (let ((default-directory root) (valsi-project-root root)) (valsi-hub))))
 
 (defun valsi-projects--selected-agent (root)
   "Return the registered agent on the current row of project ROOT, or nil."
@@ -257,13 +257,18 @@ being replaced, which keeps it in its saved state."
 
 (defun valsi-projects--visit-agent (button)
   "Focus the existing terminal represented by BUTTON."
-  (let ((root (button-get button 'valsi-root))
-        (buffer (button-get button 'valsi-buffer)))
-    (unless (buffer-live-p buffer)
+  (let* ((root (button-get button 'valsi-root))
+         (agent (valsi-terminal-agent-get root (button-get button 'valsi-agent-name))))
+    (unless agent
       (user-error "Agent %s is stopped; a restarts it, k dismisses it"
                   (button-get button 'valsi-agent-name)))
     (valsi-project-switch root)
-    (switch-to-buffer buffer)))
+    (valsi-terminal-agent-show agent)))
+
+(defun valsi-projects-agents ()
+  "Open the agent list at the selected project."
+  (interactive)
+  (valsi-agents (valsi-projects--selected-root)))
 
 (defun valsi-projects-activate ()
   "Open the selected artifact or agent, or resume the selected project."
@@ -299,20 +304,14 @@ being replaced, which keeps it in its saved state."
 (defun valsi-projects-add (directory)
   "Add the project containing DIRECTORY to the remembered working set."
   (interactive (list (project-prompt-project-dir)))
-  (let* ((project (project-current nil directory))
-         (root (and project (project-root project))))
-    (unless root (user-error "Directory is not inside an Emacs project: %s" directory))
-    (valsi-project-remember root)
-    (valsi-projects)))
+  (valsi-project-add-directory directory)
+  (valsi-projects))
 
 (defun valsi-projects-remove ()
   "Forget the selected project without deleting files or closing buffers.
 A project with a running agent must be stopped explicitly before removal."
   (interactive)
-  (let ((root (valsi-projects--selected-root)))
-    (when (seq-some #'valsi-terminal-agent--live-p (valsi-terminal-agent-list root))
-      (user-error "Project has running agents; stop them explicitly before removal"))
-    (valsi-project-forget root)))
+  (valsi-agents-forget-project (valsi-projects--selected-root)))
 
 (defun valsi-projects-filter (query)
   "Filter project names and paths by QUERY; an empty QUERY lists all."
@@ -379,34 +378,39 @@ A project with a running agent must be stopped explicitly before removal."
          (agent-attention (seq-count #'valsi-terminal-agent-attention-p agents))
          (status (and project (valsi-app-live-refresh--project-status project)))
          (unavailable (cdr (assoc root valsi-projects--unavailable)))
+         (remote (and unavailable (file-remote-p root)))
          (start (point)))
     (valsi-view-insert-section
      root (valsi-app--project-name root)
      (lambda ()
        (cond
-        (unavailable (insert "  " (propertize unavailable 'face 'valsi-attention-face) "\n"))
-        ((eq status 'refreshing) (insert "  Refreshing artifacts…\n"))
+        (unavailable (insert "  " (propertize unavailable 'face
+                                               (if remote 'valsi-state-face 'valsi-attention-face))
+                             "\n"))
+        ((eq status 'refreshing) (insert (propertize "  Refreshing artifacts…\n" 'face 'valsi-state-face)))
         ((stringp status) (insert "  " (propertize status 'face 'valsi-attention-face) " · g retries\n")))
        (dolist (entry attention)
          (let ((row (point)) (file (plist-get entry :file)))
            (insert "  ")
-           (insert-text-button (concat (valsi-app--attention-reason entry) " · " (file-relative-name file root))
-                               'face 'valsi-attention-face 'follow-link t
-                               'valsi-root root 'valsi-file file 'action #'valsi-projects--visit-file)
+           (insert-text-button
+            (concat (valsi-app--state-label (valsi-app--attention-reason entry)
+                                            (plist-get entry :warnings))
+                    " · " (file-relative-name file root))
+            'follow-link t 'valsi-root root 'valsi-file file 'action #'valsi-projects--visit-file)
            (insert "\n")
            (add-text-properties row (point) `(valsi-row-id ,(concat "attention:" file)))))
        (dolist (instance agents)
          (let ((row (point)))
-           (insert "  ")
+           (insert (valsi-terminal-agent-status-marker instance " ") " ")
            (insert-text-button (valsi-terminal-agent-instance-name instance)
                                'follow-link t 'valsi-root root
                                'valsi-buffer (valsi-terminal-agent-instance-buffer instance)
                                'valsi-agent-name (valsi-terminal-agent-instance-name instance)
                                'action #'valsi-projects--visit-agent)
-           (insert " · " (propertize (valsi-terminal-agent-status-label instance)
-                                      'face (if (valsi-terminal-agent-attention-p instance)
-                                                'valsi-attention-face 'valsi-state-face))
-                   " · " (symbol-name (valsi-terminal-agent-instance-backend instance)))
+           (insert " · " (valsi-terminal-agent-status-text instance))
+           (when valsi-show-metadata
+             (insert " · " (propertize (symbol-name (valsi-terminal-agent-instance-backend instance))
+                                       'face 'valsi-state-face)))
            (when-let* (((valsi-terminal-agent--live-p instance))
                        (detail (valsi-terminal-agent-instance-detail instance)))
              (insert " · " detail))
@@ -416,16 +420,23 @@ A project with a running agent must be stopped explicitly before removal."
            (add-text-properties row (point)
                                 `(valsi-row-id ,(format "agent:%s:%s" root (valsi-terminal-agent-instance-name instance))
                                   valsi-agent-name ,(valsi-terminal-agent-instance-name instance))))))
-     (let ((counts
-            (format "%s · %d attention · %d running%s%s"
-                    (if (and project (valsi-app-live-refresh--project-initialized project))
-                        (format "%d artifacts" (length recognized)) "artifacts pending")
-                    (+ (length attention) agent-attention) running
-                    (if (> (length agents) running)
-                        (format " · %d stopped" (- (length agents) running)) "")
-                    (cond (unavailable " · unavailable")
-                          ((eq status 'refreshing) " · refreshing")
-                          ((stringp status) " · scan failed") (t "")))))
+     (let* ((needs-attention (+ (length attention) agent-attention))
+            (counts
+             (concat
+              (if (and project (valsi-app-live-refresh--project-initialized project))
+                  (valsi-app--count-label (length recognized) "artifact") "artifacts pending")
+              (when (or valsi-show-metadata (> needs-attention 0))
+                (let ((count (format " · %d attention" needs-attention)))
+                  (if (valsi-view-section-expanded-p root t) count
+                    (propertize count 'face (valsi-terminal-agent-summary-face agents)))))
+              (when (or valsi-show-metadata (> running 0))
+                (format " · %d running" running))
+              (when (> (length agents) running)
+                (format " · %d stopped" (- (length agents) running)))
+              (cond (remote " · remote")
+                    (unavailable " · unavailable")
+                    ((eq status 'refreshing) " · refreshing")
+                    ((stringp status) " · scan failed")))))
        (if (eq (valsi-app--layout) 'narrow)
            (concat "\n  " (valsi-project-label root) "\n  " counts)
          (concat counts "\n  " (valsi-project-label root))))
@@ -441,8 +452,9 @@ A project with a running agent must be stopped explicitly before removal."
                                     (string-match-p (regexp-quote valsi-projects--filter) (downcase root)))) roots)))
     (setq valsi-projects--layout (valsi-app--layout))
     (erase-buffer)
-    (insert (propertize "Valsi  Projects\n" 'face 'bold)
-            (propertize (format "%d working projects\n\n" (length roots)) 'face 'valsi-state-face))
+    (when valsi-show-metadata
+      (insert (propertize (format "%d working projects\n\n" (length roots))
+                          'face 'valsi-state-face)))
     (when valsi-project--load-error
       (insert (propertize (concat "Project declarations: " valsi-project--load-error "\n\n") 'face 'valsi-attention-face)))
     (when valsi-projects--filter (insert "Filter: " valsi-projects--filter "\n\n"))
@@ -450,7 +462,10 @@ A project with a running agent must be stopped explicitly before removal."
      ((null roots) (insert "No working projects yet.  + adds an Emacs project.\n\n"))
      ((null visible) (insert "No matching projects.  / clears the filter.\n\n"))
      (t (mapc #'valsi-projects--insert-project visible)))
-    (insert (propertize "RET resume/open · TAB fold · c hub · a agent\n+ add · - remove · w switch · g refresh · / filter · ? commands · q back\n" 'face 'valsi-state-face))))
+    (valsi-view-insert-legend
+     '("RET" "open" "TAB" "fold" "c" "hub" "a" "agent")
+     '("+" "add" "-" "remove" "w" "switch" "g" "refresh")
+     '("/" "filter" "?" "commands" "H" "keys" "q" "back"))))
 
 (defun valsi-projects--render ()
   "Redraw project rows without changing selection or window position."
@@ -500,6 +515,8 @@ A project with a running agent must be stopped explicitly before removal."
     ("RET" "resume/open" valsi-projects-activate)
     ("c" "project hub" valsi-projects-open-hub)
     ("a" "agent terminal" valsi-projects-open-agent)
+    ("A" "all agents" valsi-projects-agents)
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("N" "new named agent" valsi-projects-new-agent)
     ("k" "stop agent" valsi-projects-stop-agent)
     ("w" "switch project" valsi-project-switch)]
@@ -514,10 +531,12 @@ A project with a running agent must be stopped explicitly before removal."
 
 (defvar valsi-projects-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "H") #'valsi-help)
     (set-keymap-parent map special-mode-map)
     (dolist (binding '(("n" . valsi-projects-next) ("p" . valsi-projects-previous)
                        ("RET" . valsi-projects-activate) ("TAB" . valsi-view-toggle-section)
                        ("c" . valsi-projects-open-hub) ("a" . valsi-projects-open-agent)
+                       ("A" . valsi-projects-agents) ("!" . valsi-agents-next-attention)
                        ("N" . valsi-projects-new-agent) ("k" . valsi-projects-stop-agent) ("+" . valsi-projects-add) ("-" . valsi-projects-remove)
                        ("g" . valsi-projects-refresh) ("/" . valsi-projects-filter)
                        ("w" . valsi-project-switch) ("P" . valsi-projects)
@@ -529,6 +548,7 @@ A project with a running agent must be stopped explicitly before removal."
 
 (define-derived-mode valsi-projects-mode special-mode "Valsi-Projects"
   "Overview of working projects, their artifacts and terminal agents."
+  (valsi-view-setup-panel "Projects")
   (setq-local valsi-view-section-render-function #'valsi-projects--render)
   (setq-local revert-buffer-function (lambda (&rest _) (valsi-projects-refresh)))
   (add-hook 'kill-buffer-hook #'valsi-projects--unsubscribe nil t)

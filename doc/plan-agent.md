@@ -21,11 +21,12 @@ never a silent overwrite. The bridge is client-side and is *not* part of AAP.
    context and loads them itself (ADR 0006), so pasting them would duplicate
    that context. In an instruction file, `valsi-instruction-effective-at-point`
    shows the nearest-wins scope that applies.
-4. **Hands the prompt to the project agent terminal**. Review-before-submit is
-   the default: Valsi inserts the prompt into stock Pi, Codex CLI, Claude Code,
-   or a configured custom CLI without pretending to own that CLI's transcript
-   or submission keys. A separate explicit command may submit immediately when
-   the backend supports safe input injection.
+4. **Selects the recipient** when more than one agent is running in this
+   project, including when one is named `primary`. The only live agent
+   receives the prompt directly. With none running, Valsi starts `primary`.
+5. **Pastes for review** and labels the receiving agent in `valsi-agents`
+   with the task reference. Submission remains a separate user action.
+   If startup paste readiness times out, check the terminal and retry.
 
 Pi can provide richer artifact resolution through the Valsi extension and AAP.
 Other CLIs may use a future MCP/AAP face. Valsi never scrapes terminal output to
@@ -66,24 +67,22 @@ Valsi plan review  [t] toggle  [a] accept-all  [r] reject-all  [RET] apply  [q] 
   [x] ~ - [ ] T009 …  =>  - [ ] T009 … edited  ; description changed
 ```
 
-Changes are **keyed by task id**, so the diff is stable under reordering and
-robust to the agent rewriting whole regions. Each row is accepted or rejected
-independently (`t`); `RET` applies only the accepted ones (`valsi-plan-apply-changes`).
+Changes are **keyed by task id**. Each id must be unique in both plans.
+Examples in fenced code blocks do not count as tasks. Use `t` to toggle a
+row and `RET` to apply the selected changes together.
 
-The diff covers **id-bearing task lines only**. Headings, prose, step and
-verify lines under a task, and tasks without an id are neither compared nor
-applied, and an added task is appended at the end of the file rather than at
-its position in the proposal. Accept-all therefore applies every task-level
-change; it does not reproduce the agent's file byte for byte. If the target
-buffer changed after the review opened, `RET` refuses and asks for a fresh
-review instead of overwriting the newer edits.
+- A modification updates the task line in place. Additions go at the end of
+  the plan. Changes to steps or metadata alone do not generate review rows.
+- A removal lists the task's own steps, requirement traces and metadata
+  alongside the task line. Accepting it removes those lines together, so a
+  verification command cannot pass to the preceding task. A nested task
+  with its own id has a separate row if it also disappears.
+- Headings, prose, fenced examples and tasks without ids stay intact.
 
-Two invariants back the UI:
-
-- **Reject-all restores the file byte-identically** — applying no changes returns
-  the original content unchanged (`valsi-test-plan-review-reject-all`).
-- **The diff enumerates exactly the changed tasks** — no more, no less
-  (`valsi-test-plan-node-diff`).
+Review covers the entire plan, including text outside a narrowed region.
+Applying edits preserves the source buffer's restriction and Browse state.
+If the source changed after review opened, start a fresh review. Rejecting
+all rows leaves the source untouched, including any edits made meanwhile.
 
 ## Distill
 

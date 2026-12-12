@@ -9,6 +9,44 @@ grammar activates.
 
 ### Added
 
+- Edit a prompt for a live session with `E` in the workspace or `C-c n E`
+  in its terminal. Hide the draft with `C-c C-k` or paste it with `C-c C-c`
+  for review before submission.
+
+- Preview a live agent with `SPC` in the workspace. Browse with `n` and
+  `p` without marking results seen or leaving your place in the editor.
+
+- Valsi recognizes OSC 7501 status reports from agent terminals, including
+  Codex and Claude Code versions that emit them. Pending dialogs take
+  precedence over ongoing work.
+
+- Optional monochrome icons distinguish panel titles, agent questions,
+  active work and results. Choose `unicode` or `nil` for `valsi-icon-style`
+  to use standard symbols or plain text.
+
+- A contextual key list on `H` in Valsi panels and Browse, or `C-c n h`
+  while editing and in terminals. Click a row to read its documentation.
+
+- A compact workspace for remembered projects and local or remote sessions.
+  `M-x valsi` opens it when working across several repositories or sessions.
+  Click a project to resume it, use its plus to start a session, and fold
+  groups without losing their pending counts. `R` adds a TRAMP SSH project.
+  `M-x valsi-hub` always opens the current project's artifact view.
+
+- The `valsi-agents` panel groups terminals by project, warns about shared
+  directories and offers clickable rows, a pending filter and tiled terminals.
+  Jump to any agent with `C-c n j`, visit pending questions with `C-c n !`
+  and restore the previous layout with `C-c n b`. The interactive Pi extension
+  reports status through Eat and can request clarification with `valsi_ask`.
+
+- Local discussions on text, Org, Markdown, code, PDF Tools, DocView and
+  images. Select text or mark areas with the mouse. The shared side panel
+  supports editing individual replies, resolving threads, playing voice
+  notes and handing text to an agent. The `valsi-comments-mode` minor mode
+  works independently of grammars.
+
+- Plan handoffs label the receiving agent with the task reference.
+
 - Optional `make coverage` reports execution points and missed lines using
   built-in Emacs instrumentation, without an external dependency or coverage
   threshold. Direct tests cover context ownership, verification, SemVer,
@@ -46,6 +84,14 @@ grammar activates.
 
 ### Changed
 
+- Valsi panels use a common header, quieter labels and a distinct
+  attention color on light and dark backgrounds. Press `L` in the
+  key list to toggle the short legends and header hints.
+
+- Valsi hides timestamps and secondary details by default. Comments keep
+  their edit buttons beside the text. Narrow comment and agent panels wrap
+  long lines. Enable `valsi-show-metadata` for the extra details.
+
 - Project refreshes yield between small batches of file operations. Hub opens
   return immediately, keep existing rows visible while refreshing, and share
   one scan with the sidebar. Edits cancel stale work; closing the last view
@@ -68,6 +114,17 @@ grammar activates.
 
 ### Fixed
 
+- Valsi restores terminal input on agent focus, including with Meow.
+  Startup pastes wait for the CLI to enable bracketed paste to avoid
+  truncation. Handoffs ask for a recipient when multiple agents are live.
+
+- Plan review preserves hidden text and supports applying edits in Browse.
+  Removals show and remove attached steps, traces and metadata together.
+  Duplicate task ids block ambiguous edits and fenced examples stay intact.
+- Plan moves check dependencies across both complete subtrees. Renumbering
+  requires the full plan so hidden ids and references stay consistent.
+- Release checks require an unindented changelog heading with the exact
+  version.
 - ADR directory discovery handles buffers without a file without a matching ADR
   directory, returning no entries instead of a type error (#106).
 - The graph reads each file once, shares its parsed tree among applicable
