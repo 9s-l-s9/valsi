@@ -106,7 +106,7 @@ verify-meta: ensure-emacs
 	    || { echo "verify-meta: valsi.scm home-page != $$u"; ok=0; }; \
 	  grep -q ":repo \"$$slug\"" recipes/valsi \
 	    || { echo "verify-meta: recipes/valsi :repo != $$slug"; ok=0; }; \
-	  grep -q "^## \[$$v\]" CHANGELOG.md \
+	  awk -v v="[$$v]" '/^##[[:blank:]]/ && $$2 == v { seen = 1 } END { exit !seen }' CHANGELOG.md \
 	    || { echo "verify-meta: CHANGELOG.md has no ## [$$v] entry"; ok=0; }; \
 	  for f in $(TEST_SUPPORT); do \
 	    grep -q "\"$$f\"" recipes/valsi \

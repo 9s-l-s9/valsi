@@ -68,6 +68,8 @@ grammar activates.
 
 ### Fixed
 
+- Release checks require an unindented changelog heading with the exact
+  version.
 - ADR directory discovery handles buffers without a file without a matching ADR
   directory, returning no entries instead of a type error (#106).
 - The graph reads each file once, shares its parsed tree among applicable
