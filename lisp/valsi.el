@@ -51,6 +51,7 @@
 (require 'valsi-plan-agent)
 (require 'valsi-terminal-agent)
 (require 'valsi-agents)
+(require 'valsi-comments)
 (require 'valsi-app)
 (require 'transient)
 
@@ -318,6 +319,8 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n s") #'valsi-app-toggle-sidebar)
     (define-key map (kbd "C-c n @") #'valsi-app-handoff)
+    (define-key map (kbd "C-c n ;") #'valsi-comment-add)
+    (define-key map (kbd "C-c n C") #'valsi-comments)
     (define-key map (kbd "C-c n ?") #'valsi-describe-grammar)
     (define-key map (kbd "C-c n m") #'valsi-menu)
     map)
@@ -360,6 +363,8 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "d") #'valsi-outline)
     (define-key map (kbd "s") #'valsi-app-toggle-sidebar)
     (define-key map (kbd "a") #'valsi-agent)
+    (define-key map (kbd ";") #'valsi-comment-add)
+    (define-key map (kbd "C") #'valsi-comments)
     (define-key map (kbd "@") #'valsi-app-handoff)
     (define-key map [remap execute-extended-command]
                 #'valsi-browse-execute-extended-command)
@@ -647,6 +652,9 @@ dashboards: same node tree, same sectioned rendering as the sidebar."
     ("%" "progress" valsi-progress)
     ("o" "occur by state" valsi-occur)
     ("l" "lint/validate" valsi-lint)]
+   ["Comments"
+    (";" "comment on selection" valsi-comment-add)
+    ("C" "file comments" valsi-comments)]
    ["Views"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
@@ -700,6 +708,12 @@ buffer text, only runs for markdown files."
 (define-globalized-minor-mode valsi-global-mode
   valsi-artifact-minor-mode valsi--maybe-enable
   :group 'valsi)
+
+(defun valsi--sync-comment-mode ()
+  "Offer comments even when no artifact grammar matches a Markdown file."
+  (valsi-global-comments-mode (if valsi-global-mode 1 -1)))
+
+(add-hook 'valsi-global-mode-hook #'valsi--sync-comment-mode)
 
 (provide 'valsi)
 ;;; valsi.el ends here

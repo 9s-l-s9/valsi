@@ -32,6 +32,11 @@ The terminal layer owns focus, paste readiness and structured lifecycle
 messages. The UI shows shared working directories. Further collision checks
 and explicit worktree creation are described in `design/multi-agent.md`.
 
+ADR 0011 keeps local review threads independent of grammar detection.
+`valsi-comment-store` owns text anchors and local JSON documents.
+`valsi-comments` owns source overlays and the panel. Explicit text
+handoff uses the existing terminal boundary.
+
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
 agent loop remain historical/test source outside the product load graph. The
 Pi extension separates the read-only AAP artifact tool from Eat status events.

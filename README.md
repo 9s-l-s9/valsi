@@ -31,6 +31,7 @@ Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same d
 - **Keep context close to the work.** Run an agent CLI in an Emacs terminal,
   hand it explicit artifact context and use structured review views for edits.
   The CLI owns its tools and sessions; Valsi owns the artifact workspace.
+- **Review Markdown in place.** Comment on a passage, reply or resolve a thread. The source stays unchanged.
 
 ## How it fits together
 
@@ -112,6 +113,37 @@ terminals, with single-key navigation (`n`/`p`, `TAB`, `RET`, `g`,
 `?`).  `M-x valsi-agent` runs the configured agent CLI in an Eat
 terminal; the CLI keeps its own prompt, tools, and credentials, and
 Valsi hands it artifact context rather than wrapping it.
+
+### Commenting on Markdown
+
+Select a passage and press `C-c n ;`. With no selection, Valsi comments on
+the current line. The source gets a highlighted quote and a numbered marker.
+Click the marker or press `C-c n C` to focus the comments beside the file. Browse also offers
+`;` and `C` directly. This works in read-only files.
+
+`valsi-global-mode` enables comments for local Markdown files, including
+those with no matching grammar. For comments alone, use
+`M-x valsi-global-comments-mode` or `M-x valsi-comments-mode` in one buffer.
+
+| Key in Comments | Action |
+| --- | --- |
+| `n` / `p`, `RET` | Select a discussion and visit the passage |
+| `r`, `e` | Reply or edit the last message |
+| `d`, `a` | Resolve or reopen, switch between open and all threads |
+| `@`, `C-u @` | Paste one discussion or all open ones into an agent prompt for review |
+| `D` | Confirm deletion of the thread |
+| `g`, `q` | Refresh or close the panel |
+
+After edits Valsi looks for the original quote and its context. If a location
+is uncertain, the panel shows **Unplaced**. Select the new passage in the
+source and press `C-u C-c n ;` to reattach the discussion.
+
+Threads, quotes and short surrounding excerpts live locally under
+`valsi-comments-directory`, by default `valsi/comments/` inside the Emacs
+configuration directory. The canonical file path identifies the discussion
+list, so moving a file to a new path starts a separate list. Handoff includes
+the path, quote and discussion text. Valsi never
+submits the agent prompt.
 
 ### Managing agents
 

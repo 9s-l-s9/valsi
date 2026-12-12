@@ -53,6 +53,7 @@ file stays ordinary, diffable, and portable.
 * Decision family::      ADR/MADR records under doc/adr/.
 * Overview family::      README.md, ARCHITECTURE.md: the degradation floor.
 * Cross-artifact graph:: The thesis capstone.
+* Comments::             Review selected passages.
 * The agent harness::    Artifact application and terminal-native agents.
 * The AAP protocol::     The open wire contract Valsi implements.
 * Developing::           AGENTS.md, CHANGELOG.md, and the metadata rule.
@@ -315,6 +316,32 @@ of reopening the file. The scanner reads each file once and parses it once
 when at least one source applies. Built-in sources use grammar nodes, so
 fenced examples and unrelated prose do not become edges. Failures appear as
 @samp{error} rows alongside the successfully collected edges.
+
+@node Comments
+@chapter Reviewing Markdown
+
+Select a passage and press @kbd{C-c n ;} to comment.  Without a region,
+the comment covers the current line.  @kbd{C-c n C} opens the comment panel.
+In Browse, @kbd{;} and @kbd{C} are shortcuts.  @code{valsi-global-mode}
+includes comments on ordinary local Markdown.  For comments alone, enable
+@code{valsi-global-comments-mode} or @code{valsi-comments-mode} in one file.
+
+In the panel, @kbd{n} and @kbd{p} move between discussions.  @key{RET}
+visits the quote, @kbd{r} replies, @kbd{e} edits the last message, and
+@kbd{d} resolves or reopens the discussion.  @kbd{a} toggles the display
+of resolved threads.  @kbd{D} asks before deleting the entire discussion.
+@kbd{g} reloads the list and @kbd{q} closes it.
+
+After edits Valsi checks the quote and its surroundings.  If the panel
+shows @samp{Unplaced}, select the updated text in the source and press
+@kbd{C-u C-c n ;} to reattach the discussion.
+
+Threads, quoted text and local context live in
+@code{valsi-comments-directory}, grouped by canonical source path.  Moving
+the source to a new path starts a separate list.  The source file stays
+unchanged.  @kbd{@@} pastes one discussion into an agent terminal for
+review and @kbd{C-u @@} includes all open discussions.  Handoff includes
+only text.  Submission is manual.
 
 @node The agent harness
 @chapter The Valsi application and agent terminals

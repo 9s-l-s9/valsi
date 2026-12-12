@@ -1403,6 +1403,8 @@ whose KEY does not resolve to COMMAND in the live buffer are omitted."
     ("w" "switch project" valsi-project-switch)
     ("d" "outline" valsi-outline)
     ("a" "agent" valsi-agent)
+    (";" "comment" valsi-comment-add)
+    ("C" "comments" valsi-comments)
     ("@" "reference" valsi-app-handoff)
     ("s" "context" valsi-app-toggle-sidebar)
     ("q" "back" quit-window)

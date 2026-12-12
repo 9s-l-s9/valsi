@@ -9,6 +9,10 @@ grammar activates.
 
 ### Added
 
+- Local Markdown discussions with highlighted quotes, replies, resolution,
+  and explicit text handoff to an agent. The
+  `valsi-comments-mode` minor mode also works independently of grammars.
+
 - `valsi-agents` groups terminals by project, warns about shared directories
   and lets users open agents alongside each other. `C-c n !` visits agents
   waiting for input or review. Pi sends lifecycle updates through Eat.
