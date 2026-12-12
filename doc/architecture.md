@@ -52,6 +52,10 @@ remains optional. DocView and Image mode use the same local store and panel.
 The panel uses standard Emacs display rules. Automatic artifact chrome
 respects an occupied side window.
 
+[ADR 0015](adr/0015-panel-style-and-keys.md) puts presentation and key
+discovery in `valsi-view`. Panel styles stay local to Valsi buffers.
+Editing and terminal modes reserve printable keys for input.
+
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
 agent loop remain historical/test source outside the product load graph. The
 Pi extension separates the read-only AAP artifact tool from Eat status events.
