@@ -132,14 +132,30 @@ artifact reference.  No transcript, session, or credential data belongs here."
                      (valsi-terminal-agent-instance-root instance)
                      (valsi-terminal-agent-instance-name instance)))))
 
+(defun valsi-terminal-agent--status-display (instance)
+  "Return the label, icon name and Unicode marker for INSTANCE."
+  (if (not (valsi-terminal-agent--live-p instance))
+      '("stopped" "nf-md-stop_circle_outline" "×")
+    (pcase (valsi-terminal-agent-instance-status instance)
+      ('working '("working" "nf-md-circle_slice_5" "◐"))
+      ('blocked '("needs input" "nf-md-comment_question_outline" "?"))
+      ('done (if (valsi-terminal-agent-instance-seen instance)
+                 '("seen" "nf-md-check" "✓")
+               '("ready to review" "nf-md-check_circle_outline" "✓")))
+      ('idle '("idle" "nf-md-pause_circle_outline" "○"))
+      (_ '("running" "nf-md-play_circle_outline" "▷")))))
+
 (defun valsi-terminal-agent-status-label (instance)
   "Return an evidence-based status label for INSTANCE."
-  (if (valsi-terminal-agent--live-p instance)
-      (pcase (valsi-terminal-agent-instance-status instance)
-        ('working "working") ('blocked "needs input")
-        ('done (if (valsi-terminal-agent-instance-seen instance) "seen" "ready to review"))
-        ('idle "idle") (_ "running"))
-    "stopped"))
+  (car (valsi-terminal-agent--status-display instance)))
+
+(defun valsi-terminal-agent-status-marker (instance &optional plain)
+  "Return a one-cell marker for INSTANCE with optional PLAIN fallback."
+  (pcase-let ((`(,label ,name ,glyph) (valsi-terminal-agent--status-display instance))
+              (attention (valsi-terminal-agent-attention-p instance)))
+    (propertize (valsi-view-icon name glyph (or plain (if attention "!" " "))
+                                 (if attention 'valsi-attention-face 'valsi-state-face))
+                'help-echo label)))
 
 (defun valsi-terminal-agent-report-status (instance status &optional detail)
   "Report explicit STATUS and optional DETAIL for the current INSTANCE.

@@ -11,6 +11,34 @@
 (require 'ert)
 (require 'valsi)
 
+(ert-deftest valsi-view-icons-keep-readable-text-and-fallbacks ()
+  "Do not insert font-specific characters into panel text."
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil))
+            ((symbol-function 'char-displayable-p) (lambda (_) t)))
+    (let* ((valsi-icon-style 'auto)
+           (marker (valsi-view-icon "missing" "?" "!" 'valsi-attention-face)))
+      (should (equal "!" (substring-no-properties marker)))
+      (should (equal "?" (get-text-property 0 'display marker)))
+      (should-not (get-text-property 0 'display
+                                     (valsi-view-icon "missing" "wide" "!" 'default)))
+      (let ((valsi-icon-style nil))
+        (should-not (get-text-property 0 'display
+                                       (valsi-view-icon "missing" "?" "!" 'default))))))
+  (let ((valsi-icon-style 'unicode))
+    (cl-letf (((symbol-function 'char-displayable-p) (lambda (_) nil)))
+      (should-not (get-text-property 0 'display
+                                     (valsi-view-icon "missing" "✓" "!" 'default))))))
+
+(ert-deftest valsi-view-icons-confine-private-glyphs-to-graphical-frames ()
+  "Retain the icon font and restrict its replacement to graphical display."
+  (let ((glyph (propertize "x" 'face 'fixed-pitch)))
+    (cl-letf (((symbol-function 'valsi-view--nerd-icon) (lambda (_) glyph)))
+      (let* ((marker (valsi-view-icon "icon" "?" "!" 'valsi-attention-face))
+             (spec (get-text-property 0 'display marker)))
+        (should (equal spec '(when (display-graphic-p) . "x")))
+        (should (memq 'valsi-attention-face (get-text-property 0 'face (cddr spec))))
+        (should (eq (get-text-property 0 'face glyph) 'fixed-pitch))))))
+
 (ert-deftest valsi-view-panel-style-is-local ()
   "Panels share typography without changing buttons in ordinary buffers."
   (let ((base (default-value 'face-remapping-alist)))

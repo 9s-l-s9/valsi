@@ -21,6 +21,8 @@
 (require 'valsi-project)
 
 (declare-function valsi--call-browse-editable "valsi" (fn))
+(declare-function nerd-icons-mdicon "nerd-icons" (icon-name &rest args))
+(defvar nerd-icons-font-family)
 (defvar valsi-app-minimum-source-width)
 
 ;;;; Applying reviewed text
@@ -173,6 +175,56 @@ warnings remain visible.  Reopen a view after changing this setting."
   '((t :inherit valsi-section-face))
   "Face for a frontmatter key."
   :group 'valsi-faces)
+
+;;;; Icons
+
+(defcustom valsi-icon-style 'auto
+  "How to display small markers in Valsi views.
+Auto uses the optional `nerd-icons' package and its font on graphical
+frames.  Fall back to single-column Unicode signs where available.
+Nil keeps the original text markers.  Reopen views after changing this."
+  :type '(choice (const :tag "Automatic" auto)
+                 (const :tag "Unicode only" unicode)
+                 (const :tag "Plain text" nil))
+  :group 'valsi)
+
+(defvar valsi-view--checked-icons nil
+  "Whether Valsi already looked for the optional icon library.")
+
+(defun valsi-view--nerd-icon (name)
+  "Return the optional Nerd Font glyph for NAME when usable here."
+  ;; Installed versions can lack individual icons.  Missing fonts and
+  ;; unsupported glyphs must never prevent an agent list from opening.
+  (when (and (eq valsi-icon-style 'auto) (display-graphic-p))
+    (ignore-errors
+      ;; Do not search the load path on every agent status update.
+      (unless valsi-view--checked-icons
+        (setq valsi-view--checked-icons t)
+        (require 'nerd-icons nil t))
+      (when-let* (((featurep 'nerd-icons))
+                  (font (find-font (font-spec :family nerd-icons-font-family)))
+                  (glyph (nerd-icons-mdicon name))
+                  ((font-has-char-p font (aref glyph 0))))
+        glyph))))
+
+(defun valsi-view-icon (name unicode text face)
+  "Display NAME or single-column UNICODE over TEXT using FACE.
+Keep TEXT for copying, searching and plain display.  UNICODE may be nil
+when no standard character suggests the same action."
+  (let* ((icon (valsi-view--nerd-icon name))
+         (glyph (or icon (and valsi-icon-style unicode
+                              (= (string-width unicode) 1)
+                              (char-displayable-p (aref unicode 0))
+                              unicode)))
+         (marker (propertize text 'face face)))
+    (when glyph
+      (setq glyph (copy-sequence glyph))
+      (add-face-text-property 0 (length glyph) face t glyph)
+      ;; The same buffer can also be displayed on a terminal frame.
+      (put-text-property 0 (length marker) 'display
+                         (if icon `(when (display-graphic-p) . ,glyph) glyph)
+                         marker))
+    marker))
 
 ;;;; Read-only views
 

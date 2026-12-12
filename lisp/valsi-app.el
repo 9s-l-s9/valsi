@@ -984,7 +984,7 @@ LAYOUT selects the narrow or wide row format."
        (let* ((buffer (valsi-terminal-agent-instance-buffer instance))
               (status (valsi-terminal-agent-status-label instance))
               (start (point)))
-         (insert "  ")
+         (insert (valsi-terminal-agent-status-marker instance " ") " ")
          (insert-text-button
           (valsi-terminal-agent-instance-name instance)
           'follow-link t 'valsi-buffer buffer

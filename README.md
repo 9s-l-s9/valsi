@@ -203,6 +203,13 @@ show just enough of each local path to distinguish identical names. Hover
 over the project name for the full path. Folded groups retain their
 pending count. Opening the list does not scan every repository.
 
+The workspace, Projects and the hub mark each session with a small status
+icon. A question means input is needed. A check mark means the work is
+done. The status text distinguishes pending results from those already
+seen. Graphical Emacs can use the optional `nerd-icons` package and its
+font. Set `valsi-icon-style` to `unicode` for standard symbols or `nil`
+for plain text, then reopen the view.
+
 **Answer a question while editing.** Press `C-c n !` or click the
 `Valsi !` count. Answer in the agent's terminal and use `C-c n b` to
 return to the previous buffer, point and window layout. The count appears

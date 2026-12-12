@@ -12,6 +12,28 @@
 (require 'valsi-agents)
 (require 'valsi)
 
+(ert-deftest valsi-agents-status-markers-follow-the-session ()
+  "Distinguish a question, a result and a stopped process without color."
+  (valsi-terminal-agent-test--with-root
+    (let ((agent (valsi-terminal-agent--start root "review" 'pi))
+          (valsi-icon-style 'unicode))
+      (cl-letf (((symbol-function 'char-displayable-p) (lambda (_) t)))
+        (pcase-dolist (`(,status ,glyph ,plain)
+                       '((nil "▷" " ") (idle "○" " ") (working "◐" " ")
+                         (blocked "?" "!") (done "✓" "!")))
+          (valsi-terminal-agent-report-status agent status)
+          (let ((marker (valsi-terminal-agent-status-marker agent)))
+            (should (equal marker plain))
+            (should (equal (get-text-property 0 'display marker) glyph))
+            (should (equal (get-text-property 0 'help-echo marker)
+                           (valsi-terminal-agent-status-label agent)))))
+        (setf (valsi-terminal-agent-instance-seen agent) t)
+        (should (equal " " (valsi-terminal-agent-status-marker agent)))
+        (delete-process (get-buffer-process (valsi-terminal-agent-instance-buffer agent)))
+        (let ((marker (valsi-terminal-agent-status-marker agent)))
+          (should (equal "×" (get-text-property 0 'display marker)))
+          (should (equal "stopped" (get-text-property 0 'help-echo marker))))))))
+
 (ert-deftest valsi-agents-workspace-empty-projects-and-folds ()
   "Start a second session from an idle project and keep folds on status changes."
   (valsi-terminal-agent-test--with-root

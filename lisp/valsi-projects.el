@@ -396,7 +396,7 @@ A project with a running agent must be stopped explicitly before removal."
            (add-text-properties row (point) `(valsi-row-id ,(concat "attention:" file)))))
        (dolist (instance agents)
          (let ((row (point)))
-           (insert "  ")
+           (insert (valsi-terminal-agent-status-marker instance " ") " ")
            (insert-text-button (valsi-terminal-agent-instance-name instance)
                                'follow-link t 'valsi-root root
                                'valsi-buffer (valsi-terminal-agent-instance-buffer instance)

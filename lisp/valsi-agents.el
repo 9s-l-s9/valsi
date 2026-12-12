@@ -94,7 +94,7 @@ Use it in place of the Valsi label in a header line."
          (detail (and live (valsi-terminal-agent-instance-detail agent)))
          (task (valsi-terminal-agent-instance-task agent)))
     (push agent valsi-agents--rows)
-    (insert (if attention (propertize "  ! " 'face 'valsi-attention-face) "    "))
+    (insert "  " (valsi-terminal-agent-status-marker agent) " ")
     (insert-text-button (valsi-terminal-agent-instance-name agent)
                         'follow-link t 'face (if live 'default 'valsi-state-face)
                         'help-echo (concat backend " · " status)
@@ -150,7 +150,8 @@ Use it in place of the Valsi label in a header line."
     (insert "\n")
     (unless folded
       (when (> running 1)
-        (insert (propertize "  ! shared working directory\n" 'face 'valsi-attention-face)))
+        (insert "  " (valsi-view-icon "nf-md-alert_outline" "!" "!" 'valsi-attention-face)
+                (propertize " shared working directory\n" 'face 'valsi-attention-face)))
       (dolist (agent members) (valsi-agents--insert agent)))
     (add-text-properties start (point) (list 'valsi-root root))))
 
