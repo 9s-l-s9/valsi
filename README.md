@@ -31,7 +31,8 @@ Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same d
 - **Keep context close to the work.** Run an agent CLI in an Emacs terminal,
   hand it explicit artifact context and use structured review views for edits.
   The CLI owns its tools and sessions; Valsi owns the artifact workspace.
-- **Review Markdown in place.** Comment on a passage, reply or resolve a thread. The source stays unchanged.
+- **Review Markdown in place.** Comment on a passage, reply, resolve a thread
+  or add a voice note. The source stays unchanged.
 
 ## How it fits together
 
@@ -131,18 +132,24 @@ those with no matching grammar. For comments alone, use
 | `r`, `e` | Reply or edit the last message |
 | `d`, `a` | Resolve or reopen, switch between open and all threads |
 | `@`, `C-u @` | Paste one discussion or all open ones into an agent prompt for review |
-| `D` | Confirm deletion of the thread |
+| `v` | Play or stop the selected voice note |
+| `D` | Confirm deletion of the thread and its audio |
 | `g`, `q` | Refresh or close the panel |
 
 After edits Valsi looks for the original quote and its context. If a location
 is uncertain, the panel shows **Unplaced**. Select the new passage in the
 source and press `C-u C-c n ;` to reattach the discussion.
 
-Threads, quotes and short surrounding excerpts live locally under
+To leave a voice note, press `C-c n v` in the source to start recording,
+then repeat to save. `C-u C-c n v` discards the recording. The defaults use
+PipeWire's `pw-record` and `pw-play`. Customize `valsi-comment-record-command`
+and `valsi-comment-play-command` to use other WAV tools.
+
+Threads, quotes, short surrounding excerpts and WAV files live locally under
 `valsi-comments-directory`, by default `valsi/comments/` inside the Emacs
 configuration directory. The canonical file path identifies the discussion
 list, so moving a file to a new path starts a separate list. Handoff includes
-the path, quote and discussion text. Valsi never
+the path, quote and discussion text. Audio stays local and Valsi never
 submits the agent prompt.
 
 ### Managing agents

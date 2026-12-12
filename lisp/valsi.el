@@ -321,6 +321,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "C-c n @") #'valsi-app-handoff)
     (define-key map (kbd "C-c n ;") #'valsi-comment-add)
     (define-key map (kbd "C-c n C") #'valsi-comments)
+    (define-key map (kbd "C-c n v") #'valsi-comment-voice)
     (define-key map (kbd "C-c n ?") #'valsi-describe-grammar)
     (define-key map (kbd "C-c n m") #'valsi-menu)
     map)
@@ -365,6 +366,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "a") #'valsi-agent)
     (define-key map (kbd ";") #'valsi-comment-add)
     (define-key map (kbd "C") #'valsi-comments)
+    (define-key map (kbd "v") #'valsi-comment-voice)
     (define-key map (kbd "@") #'valsi-app-handoff)
     (define-key map [remap execute-extended-command]
                 #'valsi-browse-execute-extended-command)
@@ -654,7 +656,8 @@ dashboards: same node tree, same sectioned rendering as the sidebar."
     ("l" "lint/validate" valsi-lint)]
    ["Comments"
     (";" "comment on selection" valsi-comment-add)
-    ("C" "file comments" valsi-comments)]
+    ("C" "file comments" valsi-comments)
+    ("v" "start/stop voice note" valsi-comment-voice)]
    ["Views"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)

@@ -15,6 +15,8 @@
 (require 'text-property-search)
 
 (autoload 'valsi-terminal-agent-insert "valsi-terminal-agent")
+(autoload 'valsi-comment-voice "valsi-comment-audio" nil t)
+(autoload 'valsi-comment-play "valsi-comment-audio" nil t)
 
 (defface valsi-comment-face
   '((t :inherit highlight :underline t))
@@ -150,7 +152,7 @@
       (insert "No open comments.\nUse C-c n ; in the source.\n\n"))
     (insert (propertize (concat "n/p move    RET visit   r reply\n"
                                 "e edit last   d resolve/reopen\n"
-                                "a open/all   @ to agent\n"
+                                "a open/all   v play   @ to agent\n"
                                 "D delete     g refresh   q close\n")
                         'face 'shadow))
     (valsi-comments--goto (if (memq id valsi-comments--rows) id
@@ -402,7 +404,7 @@ is sent, never voice files.  Submission is left to the user."
                        ("RET" . valsi-comments-visit) ("r" . valsi-comment-reply)
                        ("e" . valsi-comment-edit) ("d" . valsi-comment-resolve)
                        ("D" . valsi-comment-delete) ("a" . valsi-comments-toggle-all)
-                       ("@" . valsi-comment-handoff)
+                       ("v" . valsi-comment-play) ("@" . valsi-comment-handoff)
                        ("g" . valsi-comments-refresh) ("q" . quit-window)))
       (define-key map (kbd (car binding)) (cdr binding)))
     map)
@@ -419,6 +421,7 @@ is sent, never voice files.  Submission is left to the user."
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "C-c n ;") #'valsi-comment-add)
     (define-key map (kbd "C-c n C") #'valsi-comments)
+    (define-key map (kbd "C-c n v") #'valsi-comment-voice)
     map)
   "Source commands for local comments.")
 

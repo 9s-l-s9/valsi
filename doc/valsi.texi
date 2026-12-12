@@ -53,7 +53,7 @@ file stays ordinary, diffable, and portable.
 * Decision family::      ADR/MADR records under doc/adr/.
 * Overview family::      README.md, ARCHITECTURE.md: the degradation floor.
 * Cross-artifact graph:: The thesis capstone.
-* Comments::             Review selected passages.
+* Comments::             Review passages and leave voice notes.
 * The agent harness::    Artifact application and terminal-native agents.
 * The AAP protocol::     The open wire contract Valsi implements.
 * Developing::           AGENTS.md, CHANGELOG.md, and the metadata rule.
@@ -336,12 +336,18 @@ After edits Valsi checks the quote and its surroundings.  If the panel
 shows @samp{Unplaced}, select the updated text in the source and press
 @kbd{C-u C-c n ;} to reattach the discussion.
 
-Threads, quoted text and local context live in
+Press @kbd{C-c n v} in the source to start recording and repeat to finish.
+Use @kbd{C-u C-c n v} to discard.  In the panel @kbd{v} plays or stops
+the recording.  @code{valsi-comment-record-command} and
+@code{valsi-comment-play-command} default to PipeWire's @command{pw-record}
+and @command{pw-play}.
+
+Threads, quoted text, local context and audio live in
 @code{valsi-comments-directory}, grouped by canonical source path.  Moving
 the source to a new path starts a separate list.  The source file stays
 unchanged.  @kbd{@@} pastes one discussion into an agent terminal for
 review and @kbd{C-u @@} includes all open discussions.  Handoff includes
-only text.  Submission is manual.
+only text.  Recordings remain local and submission is manual.
 
 @node The agent harness
 @chapter The Valsi application and agent terminals

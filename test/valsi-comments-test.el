@@ -3,12 +3,14 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;;; Commentary:
-;; Use isolated source and comment directories.
+;; Use isolated source and comment directories.  Audio tests never access
+;; a microphone, speakers, or an external agent.
 
 ;;; Code:
 
 (require 'ert)
 (require 'valsi)
+(require 'valsi-comment-audio)
 
 (defmacro valsi-comments-test--with-file (text &rest body)
   "Visit a temporary local Markdown file containing TEXT and run BODY."
@@ -19,6 +21,8 @@
           (valsi-app-auto-sidebar nil)
           (valsi-app-auto-command-rail nil)
           (valsi-comments--panel (generate-new-buffer-name "*Review test*"))
+          (valsi-comment-audio--recording nil)
+          (valsi-comment-audio--player nil)
           (global-mode-string nil)
           (source nil))
      (unwind-protect
@@ -32,6 +36,8 @@
          (with-current-buffer source (set-buffer-modified-p nil))
          (kill-buffer source))
        (when (get-buffer valsi-comments--panel) (kill-buffer valsi-comments--panel))
+       (when (process-live-p valsi-comment-audio--player)
+         (delete-process valsi-comment-audio--player))
        (delete-directory dir t))))
 
 (defun valsi-comments-test--input (text command)
@@ -50,6 +56,7 @@
             (should-not valsi-artifact-minor-mode)
             (should (eq (key-binding (kbd "C-c n ;")) #'valsi-comment-add))
             (should (eq (key-binding (kbd "C-c n C")) #'valsi-comments))
+            (should (eq (key-binding (kbd "C-c n v")) #'valsi-comment-voice))
             (should-not (file-exists-p valsi-comments-directory))
             (valsi-global-mode -1)
             (should-not valsi-comments-mode))
@@ -204,6 +211,54 @@
         (should (string-match-p "Quote one" (car captured)))
         (should (string-match-p "First / Follow-up" (car captured)))
         (should-not (string-match-p "Second" (car captured)))))))
+
+(ert-deftest valsi-comments-audio-cancel-cleans-up ()
+  "Cancellation and source teardown discard recordings without a thread."
+  (skip-unless (executable-find "cat"))
+  (valsi-comments-test--with-file "Test\n"
+    (let ((valsi-comment-record-command '("sh" "-c" "exec cat" "test")))
+      (valsi-comment-voice)
+      (should (process-live-p valsi-comment-audio--recording))
+      (valsi-comment-voice t)
+      (should-not valsi-comment-audio--recording)
+      (valsi-comment-voice)
+      (valsi-comments-mode -1)
+      (should-not valsi-comment-audio--recording)
+      (should-not (directory-files valsi-comments-directory nil "wav\\|json")))))
+
+(ert-deftest valsi-comments-audio-local-only ()
+  "A synthetic recorder exercises save, play, handoff and confirmed deletion."
+  (skip-unless (and (executable-find "sh") (executable-find "sleep")))
+  (valsi-comments-test--with-file "Test voice\n"
+    (let* ((script (concat "trap 'exit 0' INT; printf 'RIFF%060d' 0 > \"$1\"; "
+                           "while :; do sleep 0.05; done"))
+           (valsi-comment-record-command (list "sh" "-c" script "test"))
+           (valsi-comment-play-command '("sh" "-c" "test -s \"$1\"" "test")))
+      (valsi-comment-voice)
+      (let ((path (process-get valsi-comment-audio--recording 'file))
+            (deadline (+ (float-time) 4)))
+        (while (and (< (float-time) deadline)
+                    (< (file-attribute-size (file-attributes path)) 64))
+          (accept-process-output nil 0.03))
+        (valsi-comment-voice)
+        (while (and valsi-comment-audio--recording (< (float-time) deadline))
+          (accept-process-output nil 0.03))
+        (should-not valsi-comment-audio--recording)
+        (valsi-comments)
+        (should (string-match-p "\\[voice\\]" (buffer-string)))
+        (valsi-comment-play)
+        (while (process-live-p valsi-comment-audio--player)
+          (accept-process-output nil 0.02))
+        (should (zerop (process-exit-status valsi-comment-audio--player)))
+        (cl-letf (((symbol-function 'valsi-terminal-agent-insert)
+                   (lambda (text &rest _)
+                     (should-not (string-match-p "\\.wav" text)))))
+          (valsi-comment-handoff))
+        (valsi-comments)
+        (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+          (valsi-comment-delete))
+        (should-not valsi-comments--rows)
+        (should-not (file-exists-p path))))))
 
 (provide 'valsi-comments-test)
 ;;; valsi-comments-test.el ends here

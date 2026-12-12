@@ -34,7 +34,8 @@ and explicit worktree creation are described in `design/multi-agent.md`.
 
 ADR 0011 keeps local review threads independent of grammar detection.
 `valsi-comment-store` owns text anchors and local JSON documents.
-`valsi-comments` owns source overlays and the panel. Explicit text
+`valsi-comments` owns source overlays and the panel. The optional
+`valsi-comment-audio` module runs local WAV tools on demand. Explicit text
 handoff uses the existing terminal boundary.
 
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
