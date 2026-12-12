@@ -1065,6 +1065,8 @@ LAYOUT selects the narrow or wide row format."
     (define-key map (kbd "TAB") #'valsi-view-toggle-section)
     (define-key map (kbd "<backtab>") #'backward-button)
     (define-key map (kbd "a") #'valsi-app-open-agent)
+    (define-key map (kbd "A") #'valsi-agents)
+    (define-key map (kbd "!") #'valsi-agents-next-attention)
     (define-key map (kbd "k") #'valsi-app-stop-agent)
     (define-key map (kbd "N") #'valsi-agent-new)
     (define-key map (kbd "S") #'valsi-agent-switch)
@@ -1271,6 +1273,7 @@ target belonging to a different row."
     ("T" "tree" valsi-app-project-tree)
     ("b" "buffers" project-switch-to-buffer)]
    ["Agents"
+    ("A" "all agents" valsi-agents)
     ("!" "next needing attention" valsi-agents-next-attention)
     ("a" "agent terminal" valsi-app-open-agent)
     ("N" "new named agent" valsi-agent-new)

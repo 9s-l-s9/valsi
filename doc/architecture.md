@@ -27,13 +27,14 @@ only explicitly remembered roots in the Emacs state directory. Terminal
 lifecycle and explicit task-status reports update the client views outside AAP.
 See `design/multi-project.md` for the interaction contract and verification.
 
-The later named-instance, collision-warning, and Git-worktree model is
-specified in `design/multi-agent.md`.  It extends this boundary without adding an
-agent messaging or transcript layer.
+ADR 0010 adds a native Agents side window over the same instance registry.
+The terminal layer owns focus, paste readiness and structured lifecycle
+messages. The UI shows shared working directories. Further collision checks
+and explicit worktree creation are described in `design/multi-agent.md`.
 
 The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
 agent loop remain historical/test source outside the product load graph. The
-only retained Pi integration is the narrow, read-only AAP artifact extension.
+Pi extension separates the read-only AAP artifact tool from Eat status events.
 
 Normal agent processes receive their normal project capabilities; task
 manifests and selected artifacts provide semantic context rather than per-file

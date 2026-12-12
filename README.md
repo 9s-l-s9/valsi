@@ -115,6 +115,24 @@ Valsi hands it artifact context rather than wrapping it.
 
 ### Managing agents
 
+Open `M-x valsi-agents` with `A` in the hub or Projects, or `C-c n A` in
+an agent terminal or artifact. The side window groups named terminals by
+project. Use `N` to start another agent in the selected project, then `n`
+and `p` to select one.
+
+| Key in Agents | Action |
+| --- | --- |
+| `RET` | Focus the agent or restart its stopped terminal |
+| `o` | Open alongside the current buffer, reusing a visible terminal |
+| `!` | Visit the next agent needing input or review across projects |
+| `s` | Set a task status manually |
+| `k` | Confirm stopping or dismissing the selected agent |
+| `q` | Close the list and return to the previous window |
+
+Use `C-c n !` to jump directly from a terminal or artifact. Multiple live
+agents in one directory share the same files. The list warns about this
+overlap. Use separate Git worktrees for independent edits.
+
 When several agents are running in the project, artifact and plan handoffs
 ask which one should receive the text. Plan dispatch also labels the
 recipient with the task reference. Review the prompt before submitting it.
@@ -181,7 +199,7 @@ Pi extension reports `idle` at session start, `working` during a run, and
 `ready to review` when Pi has finished processing follow-ups and retries.
 This last state says nothing about whether the task succeeded. Other agents
 use process liveness and manual reports. Valsi never infers status from
-terminal text.
+terminal text. See [ADR 0010](doc/adr/0010-agent-control.md).
 
 In an artifact's Browse state, use `n`/`p` to move, `t` to cycle its
 state, `A` for the next actionable task, and `G` to jump by id/name.

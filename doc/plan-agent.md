@@ -24,7 +24,7 @@ never a silent overwrite. The bridge is client-side and is *not* part of AAP.
 4. **Selects the recipient** when more than one agent is running in this
    project, including when one is named `primary`. The only live agent
    receives the prompt directly. With none running, Valsi starts `primary`.
-5. **Pastes for review** and labels the receiving agent
+5. **Pastes for review** and labels the receiving agent in `valsi-agents`
    with the task reference. Submission remains a separate user action.
    If startup paste readiness times out, check the terminal and retry.
 

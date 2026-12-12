@@ -265,6 +265,11 @@ being replaced, which keeps it in its saved state."
     (valsi-project-switch root)
     (valsi-terminal-agent-show agent)))
 
+(defun valsi-projects-agents ()
+  "Open the agent list at the selected project."
+  (interactive)
+  (valsi-agents (valsi-projects--selected-root)))
+
 (defun valsi-projects-activate ()
   "Open the selected artifact or agent, or resume the selected project."
   (interactive)
@@ -500,6 +505,8 @@ A project with a running agent must be stopped explicitly before removal."
     ("RET" "resume/open" valsi-projects-activate)
     ("c" "project hub" valsi-projects-open-hub)
     ("a" "agent terminal" valsi-projects-open-agent)
+    ("A" "all agents" valsi-projects-agents)
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("N" "new named agent" valsi-projects-new-agent)
     ("k" "stop agent" valsi-projects-stop-agent)
     ("w" "switch project" valsi-project-switch)]
@@ -518,6 +525,7 @@ A project with a running agent must be stopped explicitly before removal."
     (dolist (binding '(("n" . valsi-projects-next) ("p" . valsi-projects-previous)
                        ("RET" . valsi-projects-activate) ("TAB" . valsi-view-toggle-section)
                        ("c" . valsi-projects-open-hub) ("a" . valsi-projects-open-agent)
+                       ("A" . valsi-projects-agents) ("!" . valsi-agents-next-attention)
                        ("N" . valsi-projects-new-agent) ("k" . valsi-projects-stop-agent) ("+" . valsi-projects-add) ("-" . valsi-projects-remove)
                        ("g" . valsi-projects-refresh) ("/" . valsi-projects-filter)
                        ("w" . valsi-project-switch) ("P" . valsi-projects)

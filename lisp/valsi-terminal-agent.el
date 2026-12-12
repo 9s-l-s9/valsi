@@ -27,6 +27,9 @@
 (declare-function eat-xterm-paste "eat" (event))
 (declare-function meow-insert "meow-command")
 (declare-function eat-term-send-string-as-yank "eat" (terminal args))
+(autoload 'valsi-agents "valsi-agents" nil t)
+(autoload 'valsi-agents-next-attention "valsi-agents" nil t)
+(autoload 'valsi-agents-split "valsi-agents" nil t)
 (declare-function valsi "valsi-app")
 (declare-function valsi-app-focus-agent "valsi-app")
 (declare-function valsi-app-focus-artifacts "valsi-app")
@@ -275,6 +278,9 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n a") #'valsi-app-focus-artifacts)
     (define-key map (kbd "C-c n f") #'valsi-app-focus-agent)
+    (define-key map (kbd "C-c n A") #'valsi-agents)
+    (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
+    (define-key map (kbd "C-c n o") #'valsi-agents-split)
     (define-key map (kbd "C-c n i") #'valsi-terminal-agent-input)
     (define-key map (kbd "C-c n e") #'valsi-terminal-agent-escape)
     (define-key map (kbd "C-c n 1") #'valsi-terminal-agent-focus)
@@ -325,8 +331,11 @@ Deliberately small: the CLI owns every printable key."
     ("f" "focus agent" valsi-app-focus-agent)
     ("q" "leave" valsi-app-leave)]
    ["Agents"
+    ("A" "all agents" valsi-agents)
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("N" "new agent" valsi-agent-new)
     ("S" "switch agent" valsi-agent-switch)
+    ("o" "open alongside" valsi-agents-split)
     ("s" "record task status" valsi-terminal-agent-set-status)
     ("k" "stop agent" valsi-terminal-agent-stop)]
    ["Input"

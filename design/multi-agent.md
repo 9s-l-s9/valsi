@@ -1,6 +1,9 @@
 # Multi-agent terminal model
 
-Status: design for later implementation
+The named terminal registry, Agents side window, task association,
+same-directory warning and Pi lifecycle reports are implemented in
+[ADR 0010](../doc/adr/0010-agent-control.md). Repository grouping, worktree
+creation and deeper collision analysis remain design proposals.
 
 This document refines the multi-agent direction in ADR 0006.  Valsi manages
 named terminal instances around independent agent CLIs; it does not become an

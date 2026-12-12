@@ -9,7 +9,9 @@ grammar activates.
 
 ### Added
 
-- Pi sends lifecycle updates through Eat.
+- `valsi-agents` groups terminals by project, warns about shared directories
+  and lets users open agents alongside each other. `C-c n !` visits agents
+  waiting for input or review. Pi sends lifecycle updates through Eat.
 - Plan handoffs label the receiving agent with the task reference.
 
 - Optional `make coverage` reports execution points and missed lines using
