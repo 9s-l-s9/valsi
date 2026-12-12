@@ -36,8 +36,24 @@
       (let* ((marker (valsi-view-icon "icon" "?" "!" 'valsi-attention-face))
              (spec (get-text-property 0 'display marker)))
         (should (equal spec '(when (display-graphic-p) . "x")))
+        (should (equal (car (get-text-property 0 'face (cddr spec))) '(:weight normal)))
         (should (memq 'valsi-attention-face (get-text-property 0 'face (cddr spec))))
         (should (eq (get-text-property 0 'face glyph) 'fixed-pitch))))))
+
+(ert-deftest valsi-view-fold-markers-preserve-heading-text ()
+  "Open chevrons keep the same text and section identity as plain headings."
+  (cl-letf (((symbol-function 'char-displayable-p) (lambda (_) t)))
+    (dolist (valsi-icon-style '(unicode nil))
+      (with-temp-buffer
+        (valsi-view-insert-section 'open "Open" #'ignore nil t)
+        (valsi-view-insert-section 'closed "Closed" #'ignore)
+        (should (equal (buffer-string) "▾ Open\n▸ Closed\n"))
+        (goto-char (point-min))
+        (should (eq (get-text-property (point) 'valsi-section-id) 'open))
+        (should (equal (get-text-property (point) 'display) (and valsi-icon-style "⌄")))
+        (forward-line)
+        (should (eq (get-text-property (point) 'valsi-section-id) 'closed))
+        (should (equal (get-text-property (point) 'display) (and valsi-icon-style "›")))))))
 
 (ert-deftest valsi-view-panel-style-is-local ()
   "Panels share typography without changing buttons in ordinary buffers."

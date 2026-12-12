@@ -794,7 +794,7 @@ Diagnostics and semantic staleness count only for an open artifact."
                     (format "family:%s" grammar) nil))
          (start (point))
          (entry (car items)))
-    (insert (propertize (if expanded "  ▾ " "  ▸ ") 'face 'valsi-state-face))
+    (insert "  " (valsi-view-fold-marker expanded) " ")
     (insert-text-button
      (capitalize (symbol-name grammar))
      'follow-link t

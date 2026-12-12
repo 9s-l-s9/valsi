@@ -130,7 +130,8 @@ Use it in place of the Valsi label in a header line."
          (pending (seq-count #'valsi-terminal-agent-attention-p members))
          (running (seq-count #'valsi-terminal-agent--live-p members)))
     (if members
-        (insert-text-button (if folded "▸ " "▾ ") 'face 'valsi-state-face 'follow-link t
+        (insert-text-button (concat (valsi-view-fold-marker (not folded)) " ")
+                            'face 'valsi-state-face 'follow-link t
                             'help-echo "Show or hide sessions"
                             'action (lambda (_) (valsi-agents-toggle-project root)))
       (insert "  "))
@@ -150,7 +151,7 @@ Use it in place of the Valsi label in a header line."
     (insert "\n")
     (unless folded
       (when (> running 1)
-        (insert "  " (valsi-view-icon "nf-md-alert_outline" "!" "!" 'valsi-state-face)
+        (insert "  " (valsi-view-icon "nf-cod-warning" "!" "!" 'valsi-state-face)
                 (propertize " shared working directory\n" 'face 'valsi-state-face)))
       (dolist (agent members) (valsi-agents--insert agent)))
     (add-text-properties start (point) (list 'valsi-root root))))

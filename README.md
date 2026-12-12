@@ -204,11 +204,11 @@ show just enough of each local path to distinguish identical names. Hover
 over the project name for the full path. Folded groups retain their
 pending count. Opening the list does not scan every repository.
 
-The workspace, Projects and the hub mark each session with a small status
-icon. A question means input is needed. A check mark means the work is
-done. Only requests for input get the accent color. The pending filter
-and `C-c n !` still include unread results after questions. Each panel
-also has a small icon beside its title. Graphical Emacs
+The workspace, Projects and the hub use small line icons. A pulse marks
+work in progress, a question mark means input is needed and a check mark
+means the work is done. Only requests for input get the accent color.
+The pending filter and `C-c n !` still include unread results after
+questions. Each panel also has a small icon beside its title. Graphical Emacs
 can use the optional `nerd-icons` package and its font. Set
 `valsi-icon-style` to `unicode` for standard symbols or `nil` for plain
 text before opening the views.

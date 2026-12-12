@@ -77,7 +77,7 @@
           (valsi-icon-style 'unicode))
       (cl-letf (((symbol-function 'char-displayable-p) (lambda (_) t)))
         (pcase-dolist (`(,status ,glyph ,plain)
-                       '((nil "▷" " ") (idle "○" " ") (working "◐" " ")
+                       '((nil "→" " ") (idle "○" " ") (working "∿" " ")
                          (blocked "?" "!") (done "✓" "!")))
           (valsi-terminal-agent-report-status agent status)
           (let ((marker (valsi-terminal-agent-status-marker agent)))

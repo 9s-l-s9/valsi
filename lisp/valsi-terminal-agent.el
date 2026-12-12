@@ -135,15 +135,15 @@ artifact reference.  No transcript, session, or credential data belongs here."
 (defun valsi-terminal-agent--status-display (instance)
   "Return the label, icon name and Unicode marker for INSTANCE."
   (if (not (valsi-terminal-agent--live-p instance))
-      '("stopped" "nf-md-stop_circle_outline" "×")
+      '("stopped" "nf-cod-chrome_close" "×")
     (pcase (valsi-terminal-agent-instance-status instance)
-      ('working '("working" "nf-md-circle_slice_5" "◐"))
-      ('blocked '("needs input" "nf-md-comment_question_outline" "?"))
+      ('working '("working" "nf-cod-pulse" "∿"))
+      ('blocked '("needs input" "nf-md-help" "?"))
       ('done (if (valsi-terminal-agent-instance-seen instance)
-                 '("seen" "nf-md-check" "✓")
-               '("ready to review" "nf-md-check_circle_outline" "✓")))
-      ('idle '("idle" "nf-md-pause_circle_outline" "○"))
-      (_ '("running" "nf-md-play_circle_outline" "▷")))))
+                 '("seen" "nf-cod-check_all" "✓")
+               '("ready to review" "nf-cod-check" "✓")))
+      ('idle '("idle" "nf-cod-circle_large" "○"))
+      (_ '("running" "nf-cod-arrow_right" "→")))))
 
 (defun valsi-terminal-agent-status-label (instance)
   "Return an evidence-based status label for INSTANCE."

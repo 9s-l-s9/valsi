@@ -21,6 +21,7 @@
 (require 'valsi-project)
 
 (declare-function valsi--call-browse-editable "valsi" (fn))
+(declare-function nerd-icons-codicon "nerd-icons" (icon-name &rest args))
 (declare-function nerd-icons-mdicon "nerd-icons" (icon-name &rest args))
 (defvar nerd-icons-font-family)
 (defvar valsi-app-minimum-source-width)
@@ -208,7 +209,13 @@ Nil keeps the original text markers.  Reopen views after changing this."
         (require 'nerd-icons nil t))
       (when-let* (((featurep 'nerd-icons))
                   (font (find-font (font-spec :family nerd-icons-font-family)))
-                  (glyph (nerd-icons-mdicon name))
+                  (glyph (cond
+                          ;; Match the one-space indent of headings without a toggle.
+                          ((string-prefix-p "nf-cod-chevron_" name)
+                           (nerd-icons-codicon name :height 0.65))
+                          ((string-prefix-p "nf-cod-" name)
+                           (nerd-icons-codicon name :height 0.9))
+                          (t (nerd-icons-mdicon name :height 0.9))))
                   ((font-has-char-p font (aref glyph 0))))
         glyph))))
 
@@ -225,11 +232,19 @@ when no standard character suggests the same action."
     (when glyph
       (setq glyph (copy-sequence glyph))
       (add-face-text-property 0 (length glyph) face t glyph)
+      ;; Keep the accent color without emboldening the icon's strokes.
+      (add-face-text-property 0 (length glyph) '(:weight normal) nil glyph)
       ;; The same buffer can also be displayed on a terminal frame.
       (put-text-property 0 (length marker) 'display
                          (if icon `(when (display-graphic-p) . ,glyph) glyph)
                          marker))
     marker))
+
+(defun valsi-view-fold-marker (expanded)
+  "Return a disclosure mark for an EXPANDED or folded heading."
+  (if expanded
+      (valsi-view-icon "nf-cod-chevron_down" "⌄" "▾" 'valsi-state-face)
+    (valsi-view-icon "nf-cod-chevron_right" "›" "▸" 'valsi-state-face)))
 
 ;;;; Read-only views
 
@@ -241,16 +256,16 @@ when no standard character suggests the same action."
   (propertize " Valsi " 'face 'valsi-title-face))
 
 (defconst valsi-view--panel-icons
-  '((valsi-agents-mode           "nf-md-view_grid_outline"        "▦")
-    (valsi-app-mode              "nf-md-folder_outline"           "⌂")
-    (valsi-projects-mode         "nf-md-folder_multiple_outline"  "▥")
-    (valsi-comments-panel-mode   "nf-md-comment_text_outline"     "✎")
-    (valsi-plan-review-mode      "nf-md-file_check_outline"       "✓")
-    (valsi-outline-mode          "nf-md-file_tree_outline"        "≡")
-    (valsi-view-list-mode        "nf-md-view_dashboard_outline"   "▤")
-    (valsi-app-command-rail-mode "nf-md-keyboard_outline"         "⌨")
-    (valsi-keys-mode             "nf-md-keyboard_outline"         "⌨")
-    (special-mode                "nf-md-file_search_outline"      "≡"))
+  '((valsi-agents-mode           "nf-cod-source_control"  "⑂")
+    (valsi-app-mode              "nf-cod-folder_opened"   "⌂")
+    (valsi-projects-mode         "nf-cod-layers"          "◇")
+    (valsi-comments-panel-mode   "nf-cod-edit"            "✎")
+    (valsi-plan-review-mode      "nf-cod-check_all"       "✓")
+    (valsi-outline-mode          "nf-cod-list_tree"       "⋔")
+    (valsi-view-list-mode        "nf-cod-list_unordered"  "≡")
+    (valsi-app-command-rail-mode "nf-cod-key"             "⌥")
+    (valsi-keys-mode             "nf-cod-key"             "⌥")
+    (special-mode                "nf-cod-search"          "⌕"))
   "Mode, Nerd Font icon and Unicode alternative for each Valsi panel.")
 
 (defun valsi-view--panel-title ()
@@ -492,10 +507,9 @@ Nil falls back to `revert-buffer'.")
   "Insert collapsible section ID named TITLE, followed by BODY.
 SUMMARY is quiet text placed on the heading row.  DEFAULT controls the initial
 expanded state.  BODY is a function called with no arguments."
-  (let* ((expanded (valsi-view-section-expanded-p id default))
-         (start (point))
-         (marker (if expanded "▾" "▸")))
-    (insert (propertize marker 'face 'valsi-state-face) " ")
+  (let ((expanded (valsi-view-section-expanded-p id default))
+        (start (point)))
+    (insert (valsi-view-fold-marker expanded) " ")
     (insert (propertize title 'face 'valsi-section-face))
     (when (and summary (not (string-empty-p summary)))
       (insert "  ")
