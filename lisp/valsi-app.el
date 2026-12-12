@@ -1163,6 +1163,17 @@ Return non-nil when the hooks were removed."
             buffer)))
    windows))
 
+(defun valsi-app--sidebar-columns (frame)
+  "Return the width shared by editing windows and our sidebar in FRAME.
+Stacked panels on the opposite side occupy the same columns.  Count
+them once, even when both the workspace and another panel are open."
+  (let ((opposite (if (eq valsi-app-sidebar-side 'right) 'left 'right))
+        (occupied 0))
+    (dolist (window (window-list frame 'nomini))
+      (when (eq (window-parameter window 'window-side) opposite)
+        (setq occupied (max occupied (window-total-width window)))))
+    (- (frame-width frame) occupied)))
+
 (defun valsi-app--sync-chrome (frame)
   "Reconcile Valsi chrome in FRAME with the primary buffers it displays.
 This is the single invariant governing chrome: the sidebar is visible
@@ -1209,7 +1220,7 @@ Return an artifact buffer whose sidebar must be shown, or nil."
              (not (eq artifact
                       (buffer-local-value 'valsi-app--source-buffer
                                           (window-buffer sidebar)))))
-         (valsi-app--sidebar-width-for-frame (frame-width frame))
+         (valsi-app--sidebar-width-for-frame (valsi-app--sidebar-columns frame))
          artifact)))
 
 (defun valsi-app--window-buffer-changed (frame)
@@ -1538,7 +1549,7 @@ When FORCE is non-nil, honor an explicit request even on a narrow frame."
   (unless valsi-app--updating-sidebar
     (let* ((valsi-app--updating-sidebar t)
            (source (or source (current-buffer)))
-           (frame-columns (frame-width))
+           (frame-columns (valsi-app--sidebar-columns (selected-frame)))
            (sidebar-width
             (valsi-app--sidebar-width-for-frame frame-columns force))
            (root (with-current-buffer source

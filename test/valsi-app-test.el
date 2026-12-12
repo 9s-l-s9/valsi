@@ -39,6 +39,32 @@
       (should (= 50 (valsi-app--sidebar-width-for-frame 200)))
       (should (= 25 (valsi-app--sidebar-width-for-frame 100))))))
 
+(ert-deftest valsi-app-sidebar-leaves-room-for-workspace ()
+  "Do not keep reopening a sidebar which resize handling must close."
+  (let ((valsi-app-sidebar-side 'right)
+        (valsi-app-auto-sidebar t)
+        (valsi-app-minimum-source-width 68)
+        (valsi-app-sidebar-minimum-frame-width 100)
+        (workspace (generate-new-buffer " *valsi-workspace*"))
+        (keys (generate-new-buffer " *valsi-keys*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local valsi-artifact-minor-mode t)
+            (let* ((panel (display-buffer-in-side-window
+                           workspace '((side . left) (slot . -1) (window-width . 25))))
+                   (width (window-total-width panel)))
+              (display-buffer-in-side-window keys '((side . left) (slot . 2)))
+              (cl-letf (((symbol-function 'frame-width) (lambda (&optional _) (+ width 95)))
+                        ((symbol-function 'window-body-width) (lambda (&rest _) 95)))
+                (should (= (valsi-app--sidebar-columns (selected-frame)) 95))
+                (should-not (valsi-app--sync-chrome (selected-frame)))
+                (should (eq (alist-get 'side (cdr (valsi-view--help-display))) 'bottom))))))
+      (kill-buffer keys)
+      (kill-buffer workspace))))
+
 (ert-deftest valsi-app-section-fold-and-refresh-preserve-point ()
   "Fold state and semantic point survive a native buffer redraw."
   (with-temp-buffer
