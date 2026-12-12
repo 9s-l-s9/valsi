@@ -22,6 +22,7 @@
 (require 'valsi-project)
 (require 'valsi-app-live-refresh)
 (require 'valsi-terminal-agent)
+(require 'valsi-agents)
 
 (declare-function valsi--maybe-enable "valsi")
 (declare-function valsi-enter-insert "valsi")
@@ -1079,7 +1080,7 @@ LAYOUT selects the narrow or wide row format."
     (define-key map (kbd "SPC") #'valsi-app-menu)
     (define-key map (kbd "M-n") #'valsi-app-menu)
     (define-key map (kbd "s") #'valsi-app-hide-sidebar)
-    (define-key map (kbd "c") #'valsi)
+    (define-key map (kbd "c") #'valsi-hub)
     (define-key map (kbd "P") #'valsi-projects)
     (define-key map (kbd "w") #'valsi-project-switch)
     (define-key map (kbd "?") #'valsi-app-menu)
@@ -1289,7 +1290,7 @@ target belonging to a different row."
    ["Session"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("c" "project hub" valsi)
+    ("c" "project hub" valsi-hub)
     ("q" "back" quit-window)]])
 
 (define-obsolete-function-alias 'valsi-app-help 'valsi-app-menu "1.1")
@@ -1404,7 +1405,7 @@ whose KEY does not resolve to COMMAND in the live buffer are omitted."
     ("g" "refresh" valsi-refresh)
     ("/" "search" isearch-forward)
     gap
-    ("c" "hub" valsi)
+    ("c" "hub" valsi-hub)
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
     ("d" "outline" valsi-outline)
@@ -1592,13 +1593,29 @@ not restored automatically."
       (valsi-app-show-sidebar (current-buffer) t))))
 
 ;;;###autoload
+(defun valsi-hub ()
+  "Open the artifact hub for the current project."
+  (interactive)
+  (valsi-app--open nil))
+
+;;;###autoload
 (defun valsi (&optional projects)
-  "Open the current project hub, or Projects when outside a project.
-With prefix argument PROJECTS, always show the working-project overview."
+  "Open the workspace for parallel projects or agents.
+With a single project, open its hub.  With prefix argument PROJECTS,
+open the detailed artifact overview.  Lisp callers retain the hub entry."
   (interactive "P")
-  (if (or projects (not (valsi-project-current-root)))
-      (valsi-projects)
-    (valsi-app--open nil)))
+  (let* ((root (unless projects (valsi-project-current-root)))
+         (roots (and (called-interactively-p 'any) (not projects)
+                     (valsi-project-roots))))
+    (cond
+     (projects (valsi-projects))
+     ((or (and roots (seq-some (lambda (other) (not (equal root other))) roots))
+          (and (called-interactively-p 'any)
+               (cdr (seq-filter #'valsi-terminal-agent--live-p
+                                (valsi-terminal-agent-list)))))
+      (valsi-agents (or root (car roots))))
+     (root (valsi-hub))
+     (t (valsi-projects)))))
 
 ;;;###autoload
 (defun valsi-artifacts ()

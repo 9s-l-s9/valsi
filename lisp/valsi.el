@@ -312,7 +312,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "C-c n D") #'valsi-detect)
     (define-key map (kbd "C-c n r") #'valsi-refresh)
     (define-key map (kbd "C-c n G") #'valsi-graph)
-    (define-key map (kbd "C-c n c") #'valsi)
+    (define-key map (kbd "C-c n c") #'valsi-hub)
     (define-key map (kbd "C-c n P") #'valsi-projects)
     (define-key map (kbd "C-c n A") #'valsi-agents)
     (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
@@ -360,7 +360,7 @@ it runs, so it no longer prompts and then fails with `buffer-read-only'."
     (define-key map (kbd "P") #'valsi-projects)
     (define-key map (kbd "w") #'valsi-project-switch)
     (define-key map (kbd "q") #'quit-window)
-    (define-key map (kbd "c") #'valsi)
+    (define-key map (kbd "c") #'valsi-hub)
     (define-key map (kbd "d") #'valsi-outline)
     (define-key map (kbd "s") #'valsi-app-toggle-sidebar)
     (define-key map (kbd "a") #'valsi-agent)
@@ -662,7 +662,7 @@ dashboards: same node tree, same sectioned rendering as the sidebar."
    ["Views"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("c" "project hub" valsi)
+    ("c" "project hub" valsi-hub)
     ("A" "agent terminal" valsi-agent)
     ("S" "all agents" valsi-agents)
     ("!" "next needing attention" valsi-agents-next-attention)
@@ -710,6 +710,8 @@ buffer text, only runs for markdown files."
 
 (defvar valsi-global-mode-map
   (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n P") #'valsi-projects)
+    (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n A") #'valsi-agents)
     (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
     (define-key map (kbd "C-c n j") #'valsi-agents-jump)

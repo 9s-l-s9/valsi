@@ -32,7 +32,7 @@
 (autoload 'valsi-agents-split "valsi-agents" nil t)
 (autoload 'valsi-agents-jump "valsi-agents" nil t)
 (autoload 'valsi-agents-back "valsi-agents" nil t)
-(declare-function valsi "valsi-app")
+(declare-function valsi-hub "valsi-app")
 (declare-function valsi-app-focus-agent "valsi-app")
 (declare-function valsi-app-focus-artifacts "valsi-app")
 (declare-function valsi-app-leave "valsi-app")
@@ -293,7 +293,7 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
   (let ((map (make-sparse-keymap)))
     ;; Only complete Valsi prefix sequences are captured.  All ordinary
     ;; terminal and CLI keys remain owned by Eat and the agent.
-    (define-key map (kbd "C-c n c") #'valsi)
+    (define-key map (kbd "C-c n c") #'valsi-hub)
     (define-key map (kbd "C-c n P") #'valsi-projects)
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n a") #'valsi-app-focus-artifacts)
@@ -348,7 +348,7 @@ Deliberately small: the CLI owns every printable key."
   [["Workspace"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("c" "project hub" valsi)
+    ("c" "project hub" valsi-hub)
     ("a" "artifact index" valsi-app-focus-artifacts)
     ("f" "focus agent" valsi-app-focus-agent)
     ("q" "leave" valsi-app-leave)]

@@ -113,7 +113,12 @@ grammar; `C-c n m` opens the menu.  The most used ones:
     C-c n d         family dashboard
     C-c n G         cross-artifact graph
 
-`M-x valsi` opens the project hub: a Magit-like summary of the
+`M-x valsi` opens the **Workspace** beside your editor when you have
+several projects or live sessions. With a single project and at most
+one session it opens the project hub. Use `C-c n A` for the workspace
+at any time with global Valsi enabled.
+
+`M-x valsi-hub` opens a Magit-like summary of the
 project's plans, instructions, skills, memories, decisions, and agent
 terminals, with single-key navigation (`n`/`p`, `TAB`, `RET`, `g`,
 `?`).  `M-x valsi-agent` runs the configured agent CLI in an Eat
@@ -175,12 +180,18 @@ list, so moving a file to a new path starts a separate list. Handoff includes
 the path, location, any selected quote and discussion text. Files stay local
 and Valsi never submits the agent prompt.
 
-### Managing agents
+### Working across repositories
 
-Open `M-x valsi-agents` with `A` in the hub or Projects, or `C-c n A`
-with global Valsi enabled. Use `N` to start another agent. Click its name
-or use `n` and `p` to select it. Projects with identical names show their
-full paths.
+Open the workspace with `M-x valsi-agents` or `A` in the hub or Projects.
+Click **+ Project** to remember a repository. Click **+** beside a project
+to start a session there. Work on another repository while it runs.
+Click a project name to resume its windows or a session name to jump
+straight to its terminal. The same session name can be used in each project.
+
+The list includes idle projects and shows just enough of each local path
+to distinguish identical names. Hover for the full path or the session's
+backend. Folded groups retain their pending count. Opening the list does
+not scan every repository.
 
 **Answer a question while editing.** Press `C-c n !` or click the
 `Valsi !` count. Answer in the agent's terminal and use `C-c n b` to
@@ -191,9 +202,13 @@ mode line it appears in Valsi artifact and terminal headers instead.
 task or directory. These keys work in agent terminals and ordinary
 buffers with `valsi-global-mode`.
 
-| Key in Agents | Action |
+| Key in Workspace | Action |
 | --- | --- |
-| `RET` | Focus the agent or restart its stopped terminal |
+| `+`, `R`, `-` | Add a project, add an SSH project, forget a project |
+| `[`, `]`, `TAB` | Move between projects or fold the selected group |
+| `N`, `n`, `p` | Start a session or select the next or previous session |
+| `RET` | Resume a project, focus a session or restart its stopped terminal |
+| `c`, `P` | Open the selected hub or the detailed Projects view |
 | `o` | Open alongside the current buffer, reusing a visible terminal |
 | `v`, `C-u v` | Tile live terminals for the selected project or all projects |
 | `b` | Return to the layout before a visit or split |
@@ -202,7 +217,7 @@ buffers with `valsi-global-mode`.
 | `!` | Visit the next agent needing input or review across projects |
 | `s` | Set a task status manually |
 | `k` | Confirm stopping or dismissing the selected agent |
-| `q` | Close the list and return to the previous window |
+| `?`, `q` | Show commands or close the list |
 
 Pi can ask for clarification with `valsi_ask`. Valsi shows **needs input**
 until the dialog closes. Visiting a completed turn marks it seen. Merely
@@ -230,9 +245,10 @@ disable the wait. Custom commands use Eat's ordinary paste behavior.
 
 ### SSH projects
 
-Open a remote project through Emacs TRAMP, for example
-`/ssh:devbox:/srv/project/`. Use `M-x valsi-agent` from that project.
-The remote host needs the agent CLI on
+Click **Remote** or press `R` and enter an Emacs TRAMP directory such as
+`/ssh:devbox:/srv/project/`. Choose a repository recognized by Emacs.
+This explicit action connects and remembers its root. Start a session
+with `N` when you need one. The remote host needs the agent CLI on
 TRAMP's executable search path, or a configured absolute path on that
 host. Eat runs the terminal there using the SSH connection.
 
@@ -277,8 +293,10 @@ removing their project.
 In editable artifacts and terminals use `C-c n P` and `C-c n w`; these actions
 also appear in `M-n`. Switching restores each project's windows and selection
 in the current frame, leaving unsaved text and running terminals intact.
-`q` in Projects restores the layout from which you opened it. Outside a
-project, `M-x valsi` opens Projects; `C-u M-x valsi` does so from anywhere.
+`q` in Projects restores the layout from which you opened it.
+`C-u M-x valsi` opens Projects from anywhere. Outside a project,
+`M-x valsi` opens the workspace if you already have working projects
+and opens Projects otherwise.
 
 Projects opened in this session appear automatically. Explicit `+` additions
 are remembered in `valsi-project-file`; set it to nil for session-only use.

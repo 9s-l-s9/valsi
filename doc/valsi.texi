@@ -377,7 +377,11 @@ project hub, family dashboards, inspectors, cross-artifact graph,
 @code{compilation-mode} verification, and node-diff review are native Emacs
 buffers.  Source artifacts remain ordinary editable Markdown.
 
-Open the project hub with @code{M-x valsi}.  It summarizes artifact families,
+@code{M-x valsi} opens the workspace alongside your editor when you have
+multiple working projects or live sessions.  In a single project with
+at most one session it opens the hub.
+
+Open the project hub with @code{M-x valsi-hub}.  It summarizes artifact families,
 warnings, stale or conflicting entries, active work, and associated agent
 instances in collapsible Overview, Attention, Active, Artifacts, Agents, and
 Project sections.  Native application buffers use direct Magit-like keys:
@@ -397,7 +401,8 @@ Use @kbd{P} for Projects and @kbd{w} to switch projects in Valsi Browse views;
 editable artifacts and terminals use @kbd{C-c n P} and @kbd{C-c n w}.
 @kbd{M-n} exposes these commands.  Switching preserves frame-local layouts,
 selection, unsaved source text and live processes.  Outside a project,
-@code{M-x valsi} opens Projects; a prefix argument always opens Projects.
+@code{M-x valsi} opens the workspace when working projects exist and
+Projects otherwise.  A prefix argument always opens Projects.
 Canonical roots keep equal directory basenames and separate worktrees distinct.
 
 Only explicit additions persist in @code{valsi-project-file}.  A nil value
@@ -417,8 +422,22 @@ status labels reach the Emacs status handler.  Other prompts require
 explicit reports or manual status.  A settled run may have failed
 or been interrupted.  Valsi never infers status from terminal text.
 
-@code{M-x valsi-agents} opens a side window grouped by project.  Press
+@code{M-x valsi-agents} opens the workspace side window.  Press
 @kbd{A} in Projects or the hub, or @kbd{C-c n A} with global Valsi enabled.
+Press @kbd{+} to add a project or @kbd{-} to forget it.  Use @kbd{[}
+and @kbd{]} to move between repositories.  Click a project name to resume
+its windows or the adjacent plus to start a session.  @key{TAB} folds
+the list of sessions while keeping its pending count visible.
+@kbd{c} opens the selected hub, @kbd{P} shows detailed project information,
+and @kbd{?} shows workspace commands.
+
+Press @kbd{R} or click Remote to add a project via TRAMP, for example
+@file{/ssh:devbox:/srv/project/}.  The project must be recognized by
+Emacs.  For @code{ssh} and @code{sshx} terminals the CLI must be available
+on the remote host.  Use a command in the remote search path or an absolute
+path on that host.  The local Pi extension stays local.  Set remote task
+status manually.  There is no automatic session reconnection.
+
 Use @kbd{n} and @kbd{p} to select an agent.  @key{RET} visits or restarts
 the selected agent.  @kbd{o} opens it alongside the current buffer.
 @kbd{N} starts another named agent in the selected project, @kbd{s} sets

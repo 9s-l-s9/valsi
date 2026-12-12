@@ -16,12 +16,16 @@
 (require 'frameset)
 (require 'text-property-search)
 
+(declare-function valsi-hub "valsi-app")
+
 ;; Window configurations and markers are only meaningful in this Emacs.
 (setf (alist-get 'valsi-agent-visits frameset-filter-alist) :never)
 
 (defconst valsi-agents--buffer-name "*Valsi Agents*")
 (defvar-local valsi-agents--origin nil "Project from which Agents was opened.")
 (defvar-local valsi-agents--rows nil "Agent instances in display order.")
+(defvar-local valsi-agents--projects nil "Workspace roots in display order.")
+(defvar-local valsi-agents--folded nil "Project roots with hidden sessions.")
 (defvar-local valsi-agents--attention-only nil "Whether to show pending items only.")
 
 (defun valsi-agents--pending (agents)
@@ -76,9 +80,9 @@ Use it in place of the Valsi label in a header line."
   (or (valsi-agents--selected) (user-error "Select an agent with n or p")))
 
 (defun valsi-agents--root ()
-  "Return the project at point, defaulting to the originating project."
+  "Return the project at point or the project that opened the workspace."
   (or (get-text-property (line-beginning-position) 'valsi-root)
-      valsi-agents--origin))
+      valsi-agents--origin (car valsi-agents--projects)))
 
 (defun valsi-agents--label (root roots)
   "Shorten ROOT when its name is unambiguous among ROOTS."
@@ -113,17 +117,23 @@ Use it in place of the Valsi label in a header line."
   (let* ((start (point))
          (live (valsi-terminal-agent--live-p agent))
          (attention (valsi-terminal-agent-attention-p agent))
+         (status (valsi-terminal-agent-status-label agent))
+         (backend (symbol-name (valsi-terminal-agent-instance-backend agent)))
          (detail (and live (valsi-terminal-agent-instance-detail agent)))
          (task (valsi-terminal-agent-instance-task agent)))
     (push agent valsi-agents--rows)
-    (insert (if attention (propertize "! " 'face 'warning) "  "))
+    (insert (if attention (propertize "  ! " 'face 'warning) "    "))
     (insert-text-button (valsi-terminal-agent-instance-name agent)
-                        'follow-link t 'face (if live 'link 'shadow)
+                        'follow-link t 'face (if live 'default 'shadow)
+                        'help-echo (concat backend " · " status)
                         'action (lambda (_) (valsi-agents--open agent)))
-    (insert "  " (propertize (valsi-terminal-agent-status-label agent)
-                             'face (if attention 'warning 'shadow)))
+    (insert (make-string (max 1 (- 14 (current-column))) ?\s)
+            (propertize (if (and (not valsi-show-metadata) (equal status "ready to review"))
+                            "ready" status)
+                        'help-echo (concat backend " · " status)
+                        'face (if attention 'warning 'shadow)))
     (when project (insert "\n    " project))
-    (insert " · " (symbol-name (valsi-terminal-agent-instance-backend agent)))
+    (when valsi-show-metadata (insert " · " backend))
     (dolist (text (delq nil (list detail task)))
       (insert "\n    " (replace-regexp-in-string "[[:cntrl:]]+" " " text)))
     (insert "\n")
@@ -142,23 +152,61 @@ Use it in place of the Valsi label in a header line."
   (when-let* ((match (text-property-search-forward property value #'equal)))
     (goto-char (prop-match-beginning match))))
 
+(defun valsi-agents--insert-project (root roots members)
+  "Insert ROOT among ROOTS with its agent MEMBERS in the workspace."
+  (let* ((start (point))
+         (folded (and members (member root valsi-agents--folded)))
+         (pending (seq-count #'valsi-terminal-agent-attention-p members))
+         (running (seq-count #'valsi-terminal-agent--live-p members)))
+    (if members
+        (insert-text-button (if folded "▸ " "▾ ") 'face 'shadow 'follow-link t
+                            'help-echo "Show or hide sessions"
+                            'action (lambda (_) (valsi-agents-toggle-project root)))
+      (insert "  "))
+    (insert-text-button (valsi-agents--label root roots)
+                        'face 'bold 'follow-link t
+                        'help-echo (concat "Resume " root)
+                        'action (lambda (_) (valsi-agents-resume-project root)))
+    (when folded
+      (insert (propertize (format "  %d" (length members)) 'face 'shadow))
+      (when (> pending 0)
+        (insert (propertize (format " !%d" pending) 'face 'warning))))
+    (insert "  ")
+    (insert-text-button (if (and (null members) (null (cdr roots))) "Start an agent" "+")
+                        'follow-link t 'help-echo "New session in this project"
+                        'action (lambda (_) (valsi-agents-new root)))
+    (insert "\n")
+    (unless folded
+      (when (> running 1)
+        (insert (propertize "  ! shared working directory\n" 'face 'warning)))
+      (dolist (agent members) (valsi-agents--insert agent)))
+    (add-text-properties start (point) (list 'valsi-root root))))
+
 (defun valsi-agents--render (&optional current origin)
   "Refresh Agents, keeping CURRENT, ORIGIN or the row at point selected."
   (let* ((inhibit-read-only t)
          (selected (or current (and (not origin) (valsi-agents--selected))))
+         (heading (and (not selected) (not origin)
+                       (get-text-property (line-beginning-position) 'valsi-root)))
          (root (or (and selected (valsi-terminal-agent-instance-root selected))
                    origin
                    (valsi-agents--root)))
          (name (and selected (valsi-terminal-agent-instance-name selected)))
          (agents (valsi-terminal-agent-list))
          (groups (seq-group-by #'valsi-terminal-agent-instance-root agents))
-         (roots (delete-dups (cons valsi-agents--origin (mapcar #'car groups))))
+         ;; A remembered project can be idle.  Never probe a directory or
+         ;; start an artifact scan just to list its sessions.
+         (roots (delete-dups
+                 (append (valsi-project-roots)
+                         (and valsi-agents--origin (list valsi-agents--origin))
+                         (mapcar #'valsi-terminal-agent-instance-root
+                                 (seq-filter #'valsi-terminal-agent--live-p agents)))))
          (running (seq-count #'valsi-terminal-agent--live-p agents))
          (pending (valsi-agents--pending agents))
          (attention (length pending))
          (target nil))
     (erase-buffer)
-    (setq valsi-agents--rows nil)
+    (setq valsi-agents--rows nil valsi-agents--projects roots)
     (cond
      (valsi-agents--attention-only
       (valsi-agents--filter-button "All agents")
@@ -169,32 +217,36 @@ Use it in place of the Valsi label in a header line."
          agent (valsi-agents--label (valsi-terminal-agent-instance-root agent) roots)))
       (setq target (if (memq selected pending) selected (car pending))))
      ((or valsi-show-metadata (> running 0) (> attention 0))
-      (insert (propertize (format " Running %d" running) 'face 'bold))
+      (insert (propertize (format " Running %d" running) 'face 'shadow))
       (when (or valsi-show-metadata (> attention 0))
         (insert " · ")
         (valsi-agents--filter-button (format "Attention %d" attention)))
       (insert "\n")))
     (dolist (project (unless valsi-agents--attention-only roots))
       (unless (bobp) (insert "\n"))
-      (let ((start (point))
-            (members (cdr (assoc project groups))))
-        (insert (valsi-agents--label project roots) "\n")
-        ;; Today every instance of a project runs in the project directory.
-        (when (> (seq-count #'valsi-terminal-agent--live-p members) 1)
-          (insert (propertize "  ! shared working directory\n" 'face 'warning)))
-        (unless members (insert "  N  Start an agent\n"))
-        (dolist (agent members)
-          (when (and (equal project root)
-                     (or (null target) (equal (valsi-terminal-agent-instance-name agent) name)))
-            (setq target agent))
-          (valsi-agents--insert agent))
-        (add-text-properties start (point) (list 'valsi-root project))))
+      (let ((members (cdr (assoc project groups))))
+        (valsi-agents--insert-project project roots members)
+        (when (and (equal project root) (not heading)
+                   (not (member project valsi-agents--folded)))
+          (setq target (or (seq-find (lambda (a) (equal name (valsi-terminal-agent-instance-name a)))
+                                     members)
+                           (car members))))))
     (setq valsi-agents--rows (nreverse valsi-agents--rows))
-    (insert (propertize "\n RET open     o split\n v tile       b back\n / find       f filter\n ! next       s status\n N new        k stop\n n/p move     q close\n"
+    (unless valsi-agents--attention-only
+      (insert "\n  ")
+      (insert-text-button "+ Project" 'follow-link t
+                          'action (lambda (_) (call-interactively #'valsi-agents-add-project)))
+      (insert "   ")
+      (insert-text-button "Remote" 'follow-link t
+                          'action (lambda (_) (call-interactively #'valsi-agents-add-remote)))
+      (insert "\n"))
+    (insert (propertize "\n [ ] project   n/p move\n RET open      TAB fold\n N new         v tile\n ! next        f filter\n ? keys        q close\n"
                         'face 'shadow))
     (if target
         (valsi-agents--goto 'valsi-agent target)
-      (valsi-agents--goto 'valsi-root (if (member root roots) root valsi-agents--origin)))
+      (if roots
+          (valsi-agents--goto 'valsi-root (if (member root roots) root (car roots)))
+        (goto-char (point-min))))
     ;; Erasing the buffer resets nonselected windows' points.  Without
     ;; this, selecting the side window again jumps to the first line.
     (dolist (window (get-buffer-window-list (current-buffer) 'nomini))
@@ -216,6 +268,7 @@ Use it in place of the Valsi label in a header line."
   (valsi-agents--render))
 
 (add-hook 'valsi-terminal-agent-change-hook #'valsi-agents-refresh)
+(add-hook 'valsi-project-change-hook #'valsi-agents-refresh)
 
 (defun valsi-agents--follow (agent)
   "Track explicitly focused AGENT when it is visible in the list."
@@ -230,7 +283,15 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents--move (backward)
   "Select the next row, or the previous row when BACKWARD is non-nil."
   (let* ((rows (if backward (reverse valsi-agents--rows) valsi-agents--rows))
-         (next (or (cadr (memq (valsi-agents--selected) rows)) (car rows))))
+         (selected (valsi-agents--selected))
+         (next (or (if selected
+                       (cadr (memq selected rows))
+                     (save-excursion
+                       (when-let* ((match (if backward
+                                              (text-property-search-backward 'valsi-agent)
+                                            (text-property-search-forward 'valsi-agent))))
+                         (prop-match-value match))))
+                   (car rows))))
     (unless next (user-error "No agents yet, N starts one"))
     (valsi-agents--goto 'valsi-agent next)))
 
@@ -244,20 +305,89 @@ Use it in place of the Valsi label in a header line."
   (interactive)
   (valsi-agents--move t))
 
+(defun valsi-agents--require-root ()
+  "Return the current workspace project or explain how to add one."
+  (or (get-text-property (line-beginning-position) 'valsi-root)
+      (user-error "Select a project with [ or ], or add one with +")))
+
+(defun valsi-agents-next-project (&optional backward)
+  "Move to the next project heading, or the previous one with BACKWARD."
+  (interactive)
+  (let* ((root (valsi-agents--root))
+         (roots (if backward (reverse valsi-agents--projects) valsi-agents--projects))
+         (next (or (cadr (member root roots)) (car roots))))
+    (unless next (user-error "No projects yet, + adds one"))
+    (when valsi-agents--attention-only (valsi-agents-toggle-attention))
+    (valsi-agents--goto 'valsi-root next)))
+
+(defun valsi-agents-previous-project ()
+  "Move to the previous project heading."
+  (interactive)
+  (valsi-agents-next-project t))
+
+(defun valsi-agents-toggle-project (&optional root)
+  "Fold or expand ROOT, defaulting to the current project."
+  (interactive)
+  (when valsi-agents--attention-only (user-error "Use f to return to projects"))
+  (let ((root (or root (valsi-agents--require-root))))
+    (if (member root valsi-agents--folded)
+        (setq valsi-agents--folded (delete root valsi-agents--folded))
+      (push root valsi-agents--folded))
+    (valsi-agents--render)
+    (valsi-agents--goto 'valsi-root root)))
+
+(defun valsi-agents-add-project (directory)
+  "Remember the project at DIRECTORY and select it without opening a session."
+  (interactive (list (project-prompt-project-dir)))
+  (let ((root (valsi-project-add-directory directory)))
+    (setq valsi-agents--attention-only nil)
+    (valsi-agents--render)
+    (valsi-agents--goto 'valsi-root root)))
+
+(defun valsi-agents-add-remote (directory)
+  "Add a project at a remote SSH DIRECTORY using Emacs file completion."
+  (interactive
+   (let ((use-file-dialog nil))
+     (list (read-directory-name "Remote project: " "/ssh:" nil t))))
+  (unless (member (file-remote-p directory 'method) '("ssh" "sshx"))
+    (user-error "Use an SSH project directory such as /ssh:host:/path/to/repo/"))
+  (valsi-agents-add-project directory))
+
+(defun valsi-agents-forget-project (root)
+  "Remove ROOT from the workspace without closing any terminal."
+  (interactive (list (valsi-agents--require-root)))
+  (when (seq-some #'valsi-terminal-agent--live-p (valsi-terminal-agent-list root))
+    (user-error "Project has running agents, stop them explicitly before removal"))
+  (valsi-project-forget root))
+
+(defun valsi-agents--forget (root)
+  "Drop the local selection and folds for forgotten ROOT."
+  (when-let* ((buffer (get-buffer valsi-agents--buffer-name)))
+    (with-current-buffer buffer
+      (when (equal root valsi-agents--origin) (setq valsi-agents--origin nil))
+      (setq valsi-agents--folded (delete root valsi-agents--folded)))))
+
+(add-hook 'valsi-project-forget-functions #'valsi-agents--forget)
+
 (defun valsi-agents--origin-window ()
   "Return the working window for the current agent visit."
   (let ((window (window-parameter nil 'valsi-agents-return-window)))
-    (if (and (derived-mode-p 'valsi-agents-mode) (window-live-p window)
-             (eq (window-frame window) (selected-frame)))
-        window
-      (selected-window))))
+    (cond
+     ((not (derived-mode-p 'valsi-agents-mode)) (selected-window))
+     ((and (window-live-p window) (eq (window-frame window) (selected-frame))) window)
+     (t (or (get-mru-window nil nil nil t) (user-error "No ordinary window available"))))))
 
 (defun valsi-agents--visit (action)
   "Run ACTION and remember the previous working layout in this frame."
   (let* ((frame (selected-frame))
          (history (frame-parameter frame 'valsi-agent-visits))
+         (workspace (get-buffer-window valsi-agents--buffer-name))
          (before (with-selected-window (valsi-agents--origin-window)
-                   (cons (current-window-configuration) (point-marker))))
+                   (list (current-window-configuration) (point-marker)
+                         (frame-parameter frame 'valsi-project-current)
+                         (and workspace
+                              (buffer-local-value 'valsi-agents--origin
+                                                  (window-buffer workspace))))))
          (complete nil))
     (unwind-protect
         (prog1 (funcall action)
@@ -274,10 +404,19 @@ Use it in place of the Valsi label in a header line."
   (interactive)
   (let* ((history (frame-parameter nil 'valsi-agent-visits))
          (last (car history))
-         (marker (cdr last)))
+         (marker (cadr last)))
     (unless last (user-error "No previous agent visit in this frame"))
     (set-window-configuration (car last))
+    (set-frame-parameter nil 'valsi-project-current (nth 2 last))
     (set-frame-parameter nil 'valsi-agent-visits (cdr history))
+    (when-let* ((root (nth 3 last))
+                (window (get-buffer-window valsi-agents--buffer-name)))
+      (set-window-parameter window 'valsi-agents-return-window (selected-window))
+      (let ((agent (valsi-terminal-agent-current)))
+        (with-current-buffer (window-buffer window)
+          (when (member root valsi-agents--projects)
+            (setq valsi-agents--origin root)
+            (valsi-agents--render agent root)))))
     (when (eq (marker-buffer marker) (current-buffer))
       (goto-char (max (point-min) (min (point-max) (marker-position marker)))))))
 
@@ -291,10 +430,39 @@ Use it in place of the Valsi label in a header line."
      (lambda ()
        (valsi-agent name (valsi-terminal-agent-instance-backend agent))))))
 
-(defun valsi-agents-open ()
-  "Open the selected terminal or restart it with its previous backend."
+(defun valsi-agents-resume-project (&optional root hub)
+  "Resume ROOT's layout from the workspace, opening its artifact hub with HUB."
   (interactive)
-  (valsi-agents--open (valsi-agents--require-agent)))
+  (let ((root (or root (valsi-agents--require-root)))
+        (origin (valsi-agents--origin-window)))
+    (valsi-agents--visit
+     (lambda ()
+       ;; Save the editor's layout under its own root, never the panel's.
+       (select-window origin)
+       (valsi-project-switch root)
+       (when (and hub (not (derived-mode-p 'valsi-app-mode)))
+         (let ((valsi-project-root root)) (valsi-hub)))
+       (let ((working (selected-window)))
+         (valsi-agents root)
+         (select-window working))))))
+
+(defun valsi-agents-hub ()
+  "Open the selected project's artifact hub."
+  (interactive)
+  (valsi-agents-resume-project nil t))
+
+(defun valsi-agents-projects ()
+  "Open project details from the working window beside the workspace."
+  (interactive)
+  (select-window (valsi-agents--origin-window))
+  (valsi-projects))
+
+(defun valsi-agents-open ()
+  "Open the selected session or resume the project at point."
+  (interactive)
+  (if-let* ((agent (valsi-agents--selected)))
+      (valsi-agents--open agent)
+    (valsi-agents-resume-project)))
 
 ;;;###autoload
 (defun valsi-agents-jump ()
@@ -321,11 +489,12 @@ Use it in place of the Valsi label in a header line."
       ;; A selection never starts a replacement if the process exits meanwhile.
       (valsi-agents--visit (lambda () (valsi-terminal-agent-show target))))))
 
-(defun valsi-agents-new ()
-  "Start a new named terminal in the project at point."
+(defun valsi-agents-new (&optional root)
+  "Start a new named terminal in ROOT or the project at point."
   (interactive)
-  (let ((valsi-project-root (valsi-agents--root)))
-    (call-interactively #'valsi-agent-new)))
+  (let ((valsi-project-root (or root (valsi-agents--require-root))))
+    (setq valsi-agents--folded (delete valsi-project-root valsi-agents--folded))
+    (valsi-agents--visit (lambda () (call-interactively #'valsi-agent-new)))))
 
 (defun valsi-agents-stop ()
   "Confirm stopping or dismissing the selected agent."
@@ -405,9 +574,35 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
     (quit-window)
     (when (window-live-p origin) (select-window origin))))
 
+(transient-define-prefix valsi-agents-menu ()
+  "Workspace actions."
+  [["Projects"
+    ("+" "add project" valsi-agents-add-project)
+    ("R" "add SSH project" valsi-agents-add-remote)
+    ("-" "forget project" valsi-agents-forget-project)
+    ("TAB" "fold" valsi-agents-toggle-project)
+    ("c" "project hub" valsi-agents-hub)
+    ("P" "project details" valsi-agents-projects)]
+   ["Sessions"
+    ("N" "new" valsi-agents-new)
+    ("s" "set status" valsi-agents-set-status)
+    ("k" "stop" valsi-agents-stop)
+    ("/" "find" valsi-agents-jump)
+    ("!" "next pending" valsi-agents-next-attention)
+    ("f" "filter pending" valsi-agents-toggle-attention)]
+   ["Windows"
+    ("o" "open alongside" valsi-agents-split)
+    ("v" "tile project" valsi-agents-tile)
+    ("b" "back" valsi-agents-back)
+    ("q" "close" valsi-agents-close)]])
+
 (defvar valsi-agents-mode-map
   (let ((map (make-sparse-keymap)))
     (dolist (binding '(("n" . valsi-agents-next) ("p" . valsi-agents-previous)
+                       ("]" . valsi-agents-next-project) ("[" . valsi-agents-previous-project)
+                       ("+" . valsi-agents-add-project) ("R" . valsi-agents-add-remote)
+                       ("-" . valsi-agents-forget-project) ("TAB" . valsi-agents-toggle-project)
+                       ("c" . valsi-agents-hub) ("P" . valsi-agents-projects) ("?" . valsi-agents-menu)
                        ("RET" . valsi-agents-open) ("o" . valsi-agents-split)
                        ("v" . valsi-agents-tile) ("b" . valsi-agents-back)
                        ("/" . valsi-agents-jump) ("f" . valsi-agents-toggle-attention)
@@ -420,7 +615,8 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
 
 (define-derived-mode valsi-agents-mode special-mode "Valsi-Agents"
   "Monitor and switch between named agent terminals."
-  (setq-local header-line-format " Valsi · Agents"
+  (setq-local header-line-format " Valsi · Workspace"
+              cursor-type 'bar
               word-wrap t truncate-lines nil truncate-partial-width-windows nil)
   ;; In this read-only control panel keep RET, k and q usable even if
   ;; a modal editor binds them for navigation in special-mode buffers.
@@ -430,16 +626,22 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
 
 ;;;###autoload
 (defun valsi-agents (&optional root)
-  "Show all registered agents beside this workspace, starting at ROOT."
+  "Show working projects and their sessions beside the editor, starting at ROOT."
   (interactive)
-  (let* ((current (unless root (valsi-terminal-agent-current)))
+  (let* ((current (valsi-terminal-agent-current))
          (origin (selected-window))
-         (root (or root (valsi-terminal-agent-project-root)))
+         (project (or root (valsi-project-current-root)))
+         (root (or project
+                   (car (valsi-project-roots)) (valsi-terminal-agent-project-root)))
          (buffer (get-buffer-create valsi-agents--buffer-name)))
+    (when (and project (not (member project (valsi-project-roots))))
+      (setq root (valsi-project-register project)))
     (with-current-buffer buffer
       (unless (derived-mode-p 'valsi-agents-mode) (valsi-agents-mode))
       (setq valsi-agents--origin root valsi-agents--attention-only nil)
-      (valsi-agents--render current root))
+      (valsi-agents--render (and current (equal root (valsi-terminal-agent-instance-root current))
+                                 current)
+                            root))
     (select-window
      (or (get-buffer-window buffer)
           (display-buffer-in-side-window

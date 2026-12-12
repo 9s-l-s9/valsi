@@ -150,6 +150,17 @@ made since they were loaded are kept, and returns the roots to save."
     (run-hooks 'valsi-project-change-hook)
     root))
 
+(defun valsi-project-add-directory (directory)
+  "Remember the project containing DIRECTORY and return its root.
+Only explicit requests to add a project should perform this discovery."
+  ;; Project discovery can skip an unconnected file handler.  Establish
+  ;; the connection on this explicit path, never during list rendering.
+  (when (and (file-remote-p directory) (not (file-directory-p directory)))
+    (user-error "Remote project directory is unavailable: %s" directory))
+  (let ((project (project-current nil directory)))
+    (unless project (user-error "Directory is not inside an Emacs project: %s" directory))
+    (valsi-project-remember (project-root project))))
+
 (defun valsi-project-forget (root)
   "Remove ROOT from the working set without touching its files or buffers."
   (valsi-project--load)

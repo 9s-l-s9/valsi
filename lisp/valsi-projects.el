@@ -207,7 +207,7 @@ being replaced, which keeps it in its saved state."
   (interactive)
   (let ((root (valsi-projects--selected-root)))
     (valsi-project-switch root)
-    (let ((default-directory root)) (valsi))))
+    (let ((default-directory root) (valsi-project-root root)) (valsi-hub))))
 
 (defun valsi-projects--selected-agent (root)
   "Return the registered agent on the current row of project ROOT, or nil."
@@ -304,20 +304,14 @@ being replaced, which keeps it in its saved state."
 (defun valsi-projects-add (directory)
   "Add the project containing DIRECTORY to the remembered working set."
   (interactive (list (project-prompt-project-dir)))
-  (let* ((project (project-current nil directory))
-         (root (and project (project-root project))))
-    (unless root (user-error "Directory is not inside an Emacs project: %s" directory))
-    (valsi-project-remember root)
-    (valsi-projects)))
+  (valsi-project-add-directory directory)
+  (valsi-projects))
 
 (defun valsi-projects-remove ()
   "Forget the selected project without deleting files or closing buffers.
 A project with a running agent must be stopped explicitly before removal."
   (interactive)
-  (let ((root (valsi-projects--selected-root)))
-    (when (seq-some #'valsi-terminal-agent--live-p (valsi-terminal-agent-list root))
-      (user-error "Project has running agents; stop them explicitly before removal"))
-    (valsi-project-forget root)))
+  (valsi-agents-forget-project (valsi-projects--selected-root)))
 
 (defun valsi-projects-filter (query)
   "Filter project names and paths by QUERY; an empty QUERY lists all."

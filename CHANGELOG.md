@@ -9,7 +9,11 @@ grammar activates.
 
 ### Added
 
-- Run agent terminals on SSH hosts through Emacs TRAMP.
+- A compact workspace for remembered projects and local or remote sessions.
+  `M-x valsi` opens it when working across several repositories or sessions.
+  Click a project to resume it, use its plus to start a session, and fold
+  groups without losing their pending counts. `R` adds a TRAMP SSH project.
+  `M-x valsi-hub` always opens the current project's artifact view.
 
 - The `valsi-agents` panel groups terminals by project, warns about shared
   directories and offers clickable rows, a pending filter and tiled terminals.
