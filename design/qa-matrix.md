@@ -1,134 +1,113 @@
-# Valsi v1.0 QA matrix
+# Testing Valsi
 
-The manual acceptance matrix for v1.0, complementing the automated ERT suite
-(`make check`) and the AAP conformance suite (`make conformance`). Automated
-tests prove the pure cores; this matrix is the human pass over the *interactive*
-surface — font-lock, dispatch, views, and the agent bridge — that batch tests
-cannot fully exercise.
+## Automated checks
 
-## How to run
+| Command | Scope |
+| --- | --- |
+| `make check` | Byte compilation, Checkdoc, release metadata and ERT |
+| `make conformance` | [AAP conformance](../doc/aap-spec.md#9-conformance) |
+| `make test-extension` | Pi extension tests |
+| `make check-all` | Emacs and Pi extension checks |
+| `make guix-check-all` | Both suites in Guix environments |
+| `make benchmark` | Initial display latency and refresh times |
 
-```
-guix shell -D -f valsi.scm -- make check                            # 210 ERT
-guix shell nss-certs emacs emacs-markdown-mode -- make conformance # 12 AAP
-guix shell nss-certs emacs emacs-markdown-mode -- make run         # demo Emacs
-```
+`make coverage` runs ERT under Edebug. The report in `coverage.json`
+lists evaluation counts and missed source lines. It excludes branch
+coverage, subprocesses and external programs. Use `COVERAGE_FILES`
+and `TESTS` to select space-separated lists of source and test files.
+Use `COVERAGE_REPORT` to change the output path.
 
-In the demo Emacs, `valsi-global-mode` auto-activates on markdown; `C-c n`
-opens the per-artifact keymap and `C-c n m` the transient menu.
+## Interactive checks
 
-## Automated coverage (green gate)
+Run `emacs -Q -L lisp -l valsi-demo.el` to open the sample plan.
+Use copies of files from [the fixtures](../test/fixtures) for editing
+checks. For terminal checks, follow the [agent setup](../doc/guide.md#installation).
+Press `C-c n m` for the commands available in a document.
 
-| Suite | What it proves | Count |
+### Plans and tasks
+
+| Check | Steps | Expect |
 |---|---|---|
-| `make check` | artifact grammars and the transitional native/Pi harness contract: pinned 0.80.6 golden JSONL traces, drift and crash recovery, session projection, AAP stdio, extension startup, and structured review seams. ADR 0006 preserves this as migration evidence; it is not proof of the terminal-application UX introduced later. | 210 |
-| `guix build -f valsi.scm` | the same 210-test contract runs inside the isolated package derivation, including packaged Pi launcher and live RPC/extension/session-list startup | 210 |
-| `make conformance` | the AAP wire contract any implementation must pass | 12 |
-| `make test-extension` / `make guix-test-extension` | Bun runs fail-closed Pi tool/file policy, symlink escapes, bash conservatism, approval failure, dry-run, correlated AAP client, authentication bridge, and projected SessionManager bridge | 23 |
-| `valsi-perf-test` | 2000-task parse < 5 s, serialize round-trip preserves every node, 20× reparse loop < 15 s | 3 |
-
-**Definition of done per task (Q-track):** green ERT + docstring + CHANGELOG note.
-
-## Per-family manual matrix
-
-Legend: ✅ verified · — n/a. Each row is a manual check against a real corpus
-file (`test/fixtures/**`) in the demo Emacs.
-
-Historical evidence as of 2026-07-30: Pi subscription login, smoke,
-and project-scoped restart/resume passed through the native RPC prototype. ADR
-0006 preserves that ownership/runtime evidence but supersedes its UI. The
-current Eat terminal, hub refresh, handoff, and window behavior require the
-application checks below; the historical pass is not substituted for them.
-
-### Plan / tasks (flagship)
-
-| Check | Rung | Steps | Expect |
-|---|---|---|---|
-| Dialect detect | 2 | open each `plan-tasks/*` | header-line shows the right dialect |
-| Font-lock | 2 | look at a tasks file | state-colored boxes, dimmed done, dep/trace badges |
-| Navigate | 3 | `next/previous-task`, `goto-id`, `occur-state` | point lands correctly |
-| Toggle / block | 3 | `toggle`, `block` on a task | open→in-progress→done cycles; block adds child |
-| Structure edit | 4 | `insert-task`, `split-task`, `renumber` | ids + `depends on` refs rewrite in one undo |
-| Lint / flymake | 4 | file with a dangling dep + a cycle | both flagged live |
-| Coverage / stale | 5 | multi-file spec dir | requirements↔tasks table; stale rows flagged |
-| Dashboard | 5 | `valsi-plan-dashboard` | cross-file agenda; `RET` visits |
-| Dispatch (agent) | 6 | `dispatch-next` on mock | task runs; edit lands as a node-diff review |
+| Dialect detect | Open the Kiro and Spec-Kit tasks in `test/fixtures/` and use `M-x valsi-detect` | Valsi identifies each plan |
+| Highlighting | Open a plan with dependencies and completed tasks | Completed tasks are dimmed and dependencies stand out |
+| Navigation | Use `C-c n n`, `C-c n p` and `C-c n g` | Point moves to the next, previous or selected task |
+| State | Cycle a checkbox with `C-c n t`, then block the task | The checkbox cycles through three states and blocking adds a reason |
+| Structure | Insert and split a task, then renumber a Spec-Kit plan | One undo reverses both the new numbering and the corresponding reference changes |
+| Diagnostics | Add a missing dependency and a cycle with Flymake enabled | Both problems appear inline |
+| Coverage | Open a plan beside a requirements file | The coverage table identifies requirements with no tasks |
+| Staleness | Save a referenced file after the plan | The stale check lists the affected task |
+| Dashboard | Run `M-x valsi-plan-dashboard` and press `RET` on a row | The selected plan opens |
+| Dispatch (agent) | `M-x valsi-plan-dispatch-next` | The prompt contains the next actionable task and waits for submission |
 
 ### Instruction (AGENTS.md / CLAUDE.md)
 
-| Check | Rung | Steps | Expect |
-|---|---|---|---|
-| Scope tree | 2 | open a scoped AGENTS.md | heading-scope + glob predicate recognized |
-| Effective-at-point | 3 | `effective-at-point` in a nested dir | nearest-wins rules + glob shown |
-| Import graph | 3 | file with `@imports` | transitive graph; `[missing]` + cycle-guarded |
-| Lint | 3 | dangling `@import`, unscoped frontmatter | both flagged |
-| Sync | 4 | `sync` one source → peer targets | idempotent managed region mirrored |
+| Check | Steps | Expect |
+|---|---|---|
+| Scope tree | Open an `AGENTS.md` file with nested headings | Valsi recognizes the heading path |
+| Effective-at-point | Run `M-x valsi-instruction-effective-at-point` in a Cursor rule | The applicable glob appears |
+| Imports | Include a missing import and a cycle | The graph marks the missing file and stops at the cycle |
+| Lint | Check a broken import and a rule with no scope | Both problems appear in the report |
+| Sync | Sync twice from the same source | Local text survives and the second sync makes no changes |
 
 ### Prompt-file (SKILL.md / subagents / commands)
 
-| Check | Rung | Steps | Expect |
-|---|---|---|---|
-| Type discrimination | 2 | open a SKILL.md, an agent, a command | correct per-type vocabulary |
-| Field table | 2 | `dashboard` | typed fields with required/known/? |
-| Validate | 3 | skill missing `description` | missing-required + unknown-key warnings |
-| Complete | 3 | `complete` | offers a known key not yet present |
-| Test-fire | 4 | `test-fire` with a query | keyword-overlap verdict |
-| Scaffold | 5 | `scaffold` a dir | SKILL.md + scripts/references/assets |
+| Check | Steps | Expect |
+|---|---|---|
+| Type | Open a skill, a subagent and a command | Each shows the fields for its own type |
+| Dashboard | Inspect a file with an extra field | The field table distinguishes required, optional and unknown keys |
+| Validation | Omit `description` from a skill and add an unknown key | The check reports both problems |
+| Completion | Complete a key in existing frontmatter | Only missing keys are offered |
+| Matching | Try an example request with `M-x valsi-promptfile-test-fire` | The result reflects keyword overlap |
+| Scaffold | Create a skill directory | It contains `SKILL.md`, `scripts/`, `references/` and `assets/` |
 
-### Memory (index + record)
-
-| Check | Rung | Steps | Expect |
-|---|---|---|---|
-| Kind detect | 2 | open MEMORY.md vs a record | index vs record; record kind read |
-| Dashboard | 2 | `dashboard` on MEMORY.md | pointer table; `RET` visits |
-| Follow / backlinks | 3 | on a `[[link]]` / pointer | opens target; backlinks listed |
-| Dedupe | 4 | index with two pointers to one file | duplicate candidates reported (no merge) |
-| Stale-check | 4 | pointer to a deleted file, dangling `[[link]]` | both reported |
-
-### Cross-artifact graph (capstone)
+### Memory
 
 | Check | Steps | Expect |
 |---|---|---|
-| Unified edges | `valsi-graph` in the project | imports, links, index, path, trace, phase edges in one table |
-| Phase successor | on PLAN.md | `Sprint N → Sprint N+1` edges present |
-| Navigate | `RET` on a row | opens the source artifact |
-| Pluggable | `valsi-graph-register-edge-source` a fn | its edges appear with no core change |
+| Detection | Open `MEMORY.md` and a record | Valsi distinguishes the index from the record and reads its type |
+| Dashboard | Press `RET` on a row in the index dashboard | The record opens |
+| Links | Follow a link and list backlinks | The source appears in the list |
+| Duplicates | Add two pointers to the same file | Both are reported and neither is removed |
+| Stale entries | Delete a target and leave a dangling link | Both problems appear in the report |
 
-### Artifact application and terminal agents
+### Cross-artifact graph
 
 | Check | Steps | Expect |
 |---|---|---|
-| Application hub | `M-x valsi` | project artifact families, warnings, recent/current artifacts, and agents appear without a generic file-tree clone |
-| Responsive matrix | capture hub and `PLAN.md` at 80×24, 100×30, 140×40, and 180×50 | hub metadata degrades deliberately; sidebar never makes source/terminal unusable |
-| Direct application keys | in hub/sidebar use `n`, `p`, `t`, `TAB`, `RET`, `g`, `/`, `?`, `s`, and `c` | actions need one key in read-only Valsi buffers; editable source and terminal text remain untouched |
-| Refresh stability | fold a family, move point, scroll, then edit/save externally | fold state, semantic point, and window start survive the live redraw |
-| Theme inheritance | capture Modus Operandi and a dark Modus theme | hierarchy remains legible and warnings alone receive attention color |
-| Live refresh | edit/save an artifact, create one externally, and have an agent modify one | affected hub rows update after debounce/notification; `g` reconciles all state |
-| Unsaved conflict | modify a buffer, then change its file externally | buffer is never overwritten; hub marks the conflict |
-| Project navigation | use hub file/directory/tree actions | delegates to `project-find-file`, `project-dired`, or configured tree package |
-| Eat terminal | `M-x valsi-agent` | a real terminal buffer starts the configured CLI at the canonical project root; no literal ANSI/OSC text |
-| CLI fidelity | exercise prompt editing, Enter, Escape, arrows, `C-c`, `C-d`, slash commands, selection/copy | keys retain the selected CLI's normal behavior; Valsi prefix remains reachable |
-| Independent entry | open hub, artifact index, and terminal separately | each works without requiring a fixed workspace layout |
-| Composed entry | run `valsi-agent-with-artifacts` | large terminal plus small artifact index; leaving restores prior windows |
-| Agent capability | prompt without attaching files | agent may read/search/edit/run project commands according to its own sandbox |
-| Explicit handoff | invoke send/reference on an artifact task | stable path/task reference is inserted into the terminal prompt and is not auto-submitted |
-| Backend degradation | select Pi, Codex, Claude, and a custom CLI | terminal basics work; unsupported structured/session features are visibly unavailable, never scraped |
-| Structured review | complete a dispatched task with and without a structured callback | callback can open node review; terminal-only backend requires explicit review and never infers completion from screen text |
-| Pi subscription login | start Pi in Eat and use Pi's own login | OAuth/browser/device interaction renders correctly; credential stays exclusively with Pi |
-| Pi restart/resume | complete a recognizable Pi turn, restart Emacs, reopen project agent | Pi resumes its authoritative session through its own CLI behavior |
-| Pinned runtime | `guix shell -f valsi.scm -- pi --version` | exactly `0.80.6` |
-| Billing wording | inspect login/help documentation | Codex is the included path; Claude extra-usage caveat is present |
+| References | Run `M-x valsi-graph` in a project with several document types | Imports, links, index entries, paths and traces share one table |
+| Phases | Include consecutive sprints in a plan | The graph connects each sprint to its successor |
+| Navigation | Press `RET` on a row | The source document opens |
+| Extension | Register a function with `valsi-graph-register-edge-source` | The graph includes its connections |
 
-## Degradation spot-checks (the invariant)
+### Projects and agents
 
-- Disable `valsi-artifact-minor-mode` on any file → buffer + file byte-identical.
-- Open a malformed file of each family → still opens, outline + narrow work, no
-  error; higher-rung commands are simply absent (gated), never crash.
-- A grammar registered at runtime (`grammar/register`) → symbols appear with no
-  restart (hot-reload invariant).
+| Check | Steps | Expect |
+|---|---|---|
+| Application hub | `M-x valsi-hub` | The hub lists documents, warnings and agents for the current project |
+| Window size | Resize a frame showing the hub and a plan | The sidebar hides when space is too narrow for the source |
+| Direct keys | Try navigation and folding in the hub | Single keys work there and remain available for typing in source and terminal buffers |
+| Refresh | Fold a section, scroll and change a file externally | The affected row updates without losing point, folds or scroll position |
+| Theme | Switch between light and dark themes | Warnings stand out and labels remain legible |
+| Live updates | Edit a document, create another externally and press `g` | Both changes appear and a full refresh agrees with the live results |
+| Unsaved changes | Change a modified buffer's file externally | The hub marks the conflict and preserves unsaved text |
+| Project navigation | Open files, directories and the configured file tree from the hub | Each action invokes the corresponding Emacs command |
+| Terminal | Run `M-x valsi-agent` | Eat starts the configured CLI in the project root and renders its control sequences |
+| Input | Try typing, yanking, arrows, Return, Escape, `C-c`, `C-d`, slash commands and copying | Input reaches the CLI once and the Valsi prefix remains available |
+| Layout | Open the hub, document index and agent separately, then use `M-x valsi-agent-with-artifacts` | Each view works independently and leaving the combined view restores the previous windows |
+| Access | Ask for a project task without attaching a file | The CLI applies its own permissions |
+| Handoff | Send a task reference | The reference appears in the prompt and waits for submission |
+| Backends | Try Pi, Codex, Claude and a custom CLI | Each terminal accepts input and only supported status reports appear |
+| Plan review | Run `M-x valsi-plan-review-update` with a proposed plan and reject all changes | The original buffer stays unchanged |
+| Preview | In the workspace, press `SPC`, move with `n` or `p`, then press `q` | The preview follows the selection and unseen results remain pending |
+| Draft | Use `E`, type two lines and press `C-c C-c` when the terminal is ready | The selected agent receives both lines once and waits for submission |
+| Pi login | Start Pi in Eat and use its login command | Pi handles authentication in its own interface |
+| Pi resume | Complete a turn, restart Emacs and reopen the same named session | Pi resumes the conversation |
 
-## Sign-off
+## Partial matches and edits
 
-v1.0 ships when: `make check` + `make conformance` green on the Emacs floor
-(29.1) and current (30.2); every row above ✅ on a manual pass; `make run`
-launches clean; and `guix shell -f valsi.scm -- make check` reproduces green.
+- Disable `valsi-artifact-minor-mode` and check that the buffer and file
+  contents remain byte-identical.
+- Open a partially structured document from each family. Check that it
+  stays editable and that commands requiring missing structure are absent.
+- Register a grammar with `grammar/register` and query symbols in a file
+  that is already open. The new symbols should appear immediately.
