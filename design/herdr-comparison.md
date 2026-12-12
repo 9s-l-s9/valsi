@@ -1,12 +1,7 @@
 # Herdr and Valsi for parallel agent work
 
-Reviewed 2026-12-12. The reference is the public
-[Herdr TUI release v0.9.5](https://github.com/herdrdev/herdr/releases/tag/v0.9.5)
-at [2ecf19a](https://github.com/herdrdev/herdr/tree/2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01).
-The [version manifest](https://github.com/herdrdev/herdr/blob/fc0f99a5c54e40e60270c4f91c20ebaef03bb924/docs/versions/manifest.json)
-identifies that release as the stable documentation snapshot. This
-comparison uses the released code, documentation and tests. The separate
-desktop and mobile app previews are outside its scope.
+This comparison covers [Herdr TUI v0.9.5](https://github.com/herdrdev/herdr/releases/tag/v0.9.5)
+and Valsi's Emacs workspace.
 
 ## What happens when two agents need you
 
@@ -26,7 +21,7 @@ update without moving keyboard focus out of the editor.
 
 ## Feature comparison
 
-| Workflow | Herdr TUI | Valsi in this checkout |
+| Workflow | Herdr TUI | Valsi |
 | --- | --- | --- |
 | Watch agents | [Workspace, tab and pane states](https://herdr.dev/tui/docs/concepts/) plus grouped or priority views | One Agents panel grouped by project. `f` shows pending questions and unseen results across projects. |
 | See real terminals together | [Panes, tabs, zoom and resize](https://herdr.dev/tui/docs/keyboard/) | `o` splits for one agent. `v` tiles live project terminals and `C-u v` includes other projects. Emacs manages the windows. |

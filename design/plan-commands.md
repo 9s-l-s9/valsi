@@ -1,12 +1,9 @@
-# Valsi plan/tasks commands — v0.1 stubs
+# Plan commands proposed for the original grammar
 
-Command catalog over `design/plan-grammar.md`, pre-implementation. Each stub:
-purpose, grammar requirement (degradation rung, see spec §4), behavior,
-fallback below the rung. Names use `valsi-plan-` prefix; final keymap TBD, but
-the intended interaction grammar is Emacs-native: commands act on
-*task-at-point* (or region), prefix arg widens to subtree, a transient menu
-(`valsi-plan-menu`) is the discoverable entry point, and every buffer-mutating
-command is undoable + shows a diff when invoked on agent output.
+This design associates each command with the minimum structure it needs
+in the [plan grammar](plan-grammar.md). For commands available in Emacs,
+see [editing](../doc/plan-editing.md), [references](../doc/plan-cross-artifact.md)
+and [agent handoff](../doc/plan-agent.md).
 
 ## A. Navigation & query (read-only, rung 2+)
 
@@ -79,7 +76,7 @@ placeholder section).
   progress, in-progress task, blocked count, staleness. The org-agenda
   analogue. Rung 2 per file.
 
-## F. Agent interaction (the point of it all)
+## F. Agent interaction
 
 - `valsi-plan-dispatch-task` — hand task-at-point to the agent. The grammar
   assembles the context bundle: task + group meta + file manifest +
@@ -97,7 +94,6 @@ placeholder section).
   reviewable node diff. Rung 2.
 - `valsi-plan-distill` — from a finished session/transcript, ask the agent to
   propose plan updates (states, new tasks, blocked notes) as a node diff.
-  Companion of the AGENT.md `promote-from-session` idea.
 
 ## G. Dialect & interop
 
@@ -107,20 +103,4 @@ placeholder section).
   decimals → opaque `Tnnn` ids), updating all refs. Explicitly lossy where
   target lacks a construct — report what was dropped.
 - `valsi-plan-scaffold` — new plan/tasks file in the chosen profile from group
-  titles the user gives; no template bureaucracy beyond what the profile emits.
-
-## Implementation notes (for the Emacs step)
-
-- Parser: markdown tree-sitter grammar for the outline + line recognizers as
-  a thin elisp layer producing the node tree with markers; re-parse
-  incrementally on after-change (regions are small).
-- Views: font-lock from node table (state-colored checkboxes, dimmed done
-  tasks, dep badges); dashboard/coverage via tabulated-list-mode; diagnostics
-  via flymake backend.
-- `valsi-plan-minor-mode` on top of markdown-mode (not a major mode — the
-  file must stay editable as ordinary markdown at all times, per the
-  degradation principle).
-- Priority order for v0 implementation: parser + font-lock + toggle +
-  next-actionable + lint + review-update. Dispatch commands come once the
-  general Valsi agent bridge exists; review-update can be developed against
-  hand-made diffs before that.
+  titles supplied by the user.

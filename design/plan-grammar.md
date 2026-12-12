@@ -1,8 +1,8 @@
 # Valsi plan/tasks grammar — v0.1 specification
 
-Consolidated from `research/02-plan-tasks-grammar.md` (corpus-derived, rounds
-1–2). This is the implementable spec: data model, recognizers, dialect
-profiles. Descriptive throughout — recognizers annotate, they never reject.
+This design describes how recognizers identify tasks, dependencies
+and references in several Markdown dialects. Unrecognized text remains
+part of the document.
 
 ## 1. Data model (what a parse produces)
 
@@ -46,10 +46,10 @@ Line-level (regex-class, cheap, run on every line):
 ```
 R1  task-line     := ^ indent "- [" state-char "]" sp rest
     state-char    := " "→open  "x"|"X"→done  "-"|"~"→in-progress  other→unknown(keep)
-R2  task-id       := ("T" digits) ("." digits)*          ; speckit, T001.1 seen wild
+R2  task-id       := ("T" digits) ("." digits)*          ; Spec-Kit, e.g. T001.1
                    | digits ("." digits)*  "."?          ; kiro "1." / "1.2"
 R3  tag           := "[" token "]" | bare-story
-    bare-story    := "US" digits (wild speckit: brackets optional)
+    bare-story    := "US" digits (Spec-Kit, optional brackets)
     known tokens  : "P"→parallel, "US"n→story, else→label
 R5  inline-dep    := "(depends on" sp ref-list ")"       ; anywhere in rest
 R6a trace-req     := "_Requirements:" sp id-list "_"     ; kiro (own bullet line)

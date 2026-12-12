@@ -1,19 +1,12 @@
-# The Valsi agent core
+# Historical design of the Elisp agent core
 
-> **Removed from the tree (2026-07-30):** ADR 0005 superseded this native
-> core with Pi RPC; ADR 0006 subsequently superseded the custom RPC chat
-> frontend with stock agent CLIs in terminal-emulator buffers. The
-> `valsi-agent*.el` modules described below have now been deleted from the
-> working tree to keep it uncluttered; they remain retrievable from git history
->. This document is kept as historical design
-> rationale, not current setup guidance.
+[ADR 0003](../doc/adr/0003-agent-provider-auth.md) describes the original
+provider and tool interfaces. [ADR 0005](../doc/adr/0005-pi-backed-harness.md)
+replaced that runtime with Pi. Current [agent terminals](../doc/architecture.md#agent-terminals)
+run the selected CLI directly.
 
-Valsi previously shipped its own first-party agent brain to explore subscription
-OAuth (ADR 0003). That decision is retained here as historical implementation
-documentation, not current setup guidance. The core is modeled on tau's three
-tiers (`research/03`) and depends on **nothing
-Valsi-specific**: the grammar modules call *into* it, never the reverse, and it is
-**not part of AAP** — it is client-side and rides MCP / the provider transport.
+The original core was independent of the grammars. Grammar modules
+called into the core and agent execution stayed outside AAP.
 
 ```
 valsi-agent-provider   transport   (cl-defgeneric over provider structs)
@@ -45,9 +38,7 @@ and tests:
 
 ## Archived authentication
 
-The native `valsi-agent-auth` prototype resolved credentials as follows. Normal
-users authenticate in their selected terminal agent (Pi, Codex, or Claude);
-this section is not production setup:
+The prototype tried these credential sources in order.
 
 1. **Reuse Claude Code** — `CLAUDE_CODE_OAUTH_TOKEN`, then
    `~/.claude/.credentials.json`, then (macOS) the Keychain.
@@ -55,14 +46,8 @@ this section is not production setup:
 3. **First-party PKCE login** — `valsi-agent-auth-login` runs an S256 flow with a
    loopback callback (or a pasted code) only if nothing above resolves.
 
-Tokens **auto-refresh** on a 5-minute skew before a request (zero LLM tokens
-consumed). All OAuth endpoint constants live in one `defconst` block in
-`valsi-agent-auth.el` (they are undocumented and drift; see `research/03a`), so a
-constant change degrades to "re-login", not "broken".
-
-> **Billing caveat** (surfaced, not enforced): third-party harness use of
-> subscription OAuth may draw from *extra usage*, billed per token, not against
-> plan limits. Valsi states this; you decide.
+The prototype refreshed tokens five minutes before expiry. It kept the
+undocumented endpoint constants together in `valsi-agent-auth.el`.
 
 ## Tools
 
@@ -130,12 +115,3 @@ session or credential is inspected or changed.
 `AGENTS.md` / `CLAUDE.md` / `.valsi/instructions.md`, walking up from the working
 directory with **nearest-wins** precedence. This is the minimal first-pass loader;
 it was later swapped for the grammar-aware `valsi-instruction` version.
-
-## Acceptance
-
-- **Mock (CI):** ERT drives the loop through a scripted tool call to completion
-  deterministically, with no network (`valsi-test-agent-mock-loop`).
-- **Historical live gates:** the former native Anthropic OAuth check was
-  superseded by the Pi/Codex subscription acceptance. ADR 0006 retains
-  the ownership result—credentials stay with the CLI—but moves login and resume
-  back to the CLI's own terminal UI.
