@@ -24,7 +24,8 @@
 (autoload 'valsi-comment-play "valsi-comment-audio" nil t)
 
 (defface valsi-comment-face
-  '((t :inherit valsi-current-row-face :extend nil :underline t))
+  '((((class color) (min-colors 89)) :inherit valsi-current-row-face :extend nil)
+    (t :underline t))
   "Text with an open comment."
   :group 'valsi-comments)
 
@@ -147,6 +148,8 @@ Include full area coordinates when DETAILED is non-nil."
 (defun valsi-comments--action (label command &optional index)
   "Insert a clickable LABEL for COMMAND, optionally targeting message INDEX."
   (insert-text-button label 'follow-link t 'valsi-command command
+                      'face (if (eq command 'valsi-comments-visit)
+                                'valsi-action-face 'valsi-state-face)
                       'keymap (if (memq command '(valsi-comments-new valsi-comments-reattach))
                                   valsi-comments--capture-map button-map)
                       'valsi-entry-index index

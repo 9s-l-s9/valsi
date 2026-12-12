@@ -21,6 +21,12 @@ table column headings and limit styling in documents and terminals to
 Valsi's own headers, annotations and grammar faces. Leave theme selection,
 font families and window decoration to Emacs.
 
+Give the accent to requests for input, failures, warnings and active
+recording. Mark only the relevant status. A folded project can carry
+the cue in its count until the session is visible again. Keep routine
+edits, unread results and key legends neutral. Underline panel actions
+on hover and keep links in running text underlined at rest.
+
 Use display properties for panel and session icons so searching and
 copying retain the original text. Load `nerd-icons` only on demand
 on graphical frames. A Unicode marker or the original text covers

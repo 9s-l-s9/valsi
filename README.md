@@ -93,7 +93,8 @@ restore the short legends and header hints across open views. To start
 without them, set `(setq valsi-show-key-hints nil)`. The optional command
 rail has its own setting, `valsi-app-auto-command-rail`.
 
-Actions and warnings stay visible. For extra details
+Panel actions underline when you move the pointer over them. File
+conflicts and warnings stand out by their status label. For extra details
 such as comment timestamps, image coordinates, release dates and project
 statistics, set `(setq valsi-show-metadata t)` and reopen the view.
 This only affects display. Saved comments retain their timestamps.

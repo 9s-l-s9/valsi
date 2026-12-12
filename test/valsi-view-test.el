@@ -50,6 +50,7 @@
         (should (eq (key-binding (kbd "H")) #'valsi-help))
         (should (eq (get-text-property 0 'face header-line-format) 'valsi-title-face))
         (should (equal (alist-get 'button face-remapping-alist) '(valsi-action-face)))
+        (should (equal (alist-get 'highlight face-remapping-alist) '(valsi-hover-face)))
         (should (local-variable-p 'line-spacing))
         (fundamental-mode)
         (should (equal face-remapping-alist base))))))

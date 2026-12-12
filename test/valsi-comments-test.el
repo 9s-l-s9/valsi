@@ -146,6 +146,8 @@
       (should (eq (key-binding (kbd "e")) #'valsi-comment-edit))
       (execute-kbd-macro (kbd "TAB"))
       (should (eq (button-get (button-at (point)) 'valsi-command) #'valsi-comment-edit))
+      (should (eq (get-text-property (point) 'face) 'valsi-state-face))
+      (should (eq (get-text-property (point) 'mouse-face) 'highlight))
       (should (eq 0 (button-get (button-at (point)) 'valsi-entry-index)))
       (search-forward "continued")
       (valsi-comments-test--input "Edited" #'valsi-comment-edit)

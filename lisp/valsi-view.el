@@ -61,7 +61,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi)
 
 (defface valsi-title-face
-  '((t :weight bold :inverse-video t))
+  '((t :weight normal))
   "Compact label identifying a Valsi window."
   :group 'valsi-faces)
 
@@ -85,12 +85,17 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-action-face
-  '((t :underline t))
+  '((t :underline nil))
   "Links and mouse actions in Valsi."
   :group 'valsi-faces)
 
+(defface valsi-hover-face
+  '((t :underline t))
+  "Action under the pointer in a Valsi panel."
+  :group 'valsi-faces)
+
 (defface valsi-key-face
-  '((t :weight bold))
+  '((t :weight normal))
   "Key sequences in command lists and legends."
   :group 'valsi-faces)
 
@@ -102,7 +107,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-open-face
-  '((t :weight bold))
+  '((t :inherit valsi-state-face))
   "Face for an open task's checkbox."
   :group 'valsi-faces)
 
@@ -117,7 +122,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-done-box-face
-  '((t :inherit valsi-state-face :weight bold))
+  '((t :inherit valsi-state-face))
   "Face for a done checkbox marker."
   :group 'valsi-faces)
 
@@ -132,7 +137,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-id-face
-  '((t :inherit valsi-section-face))
+  '((t :inherit valsi-state-face))
   "Face for a task id."
   :group 'valsi-faces)
 
@@ -142,7 +147,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-story-face
-  '((t :inherit valsi-state-face :weight bold))
+  '((t :inherit valsi-state-face))
   "Face for a user-story tag."
   :group 'valsi-faces)
 
@@ -152,7 +157,7 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-trace-face
-  '((t :inherit valsi-action-face))
+  '((t :inherit valsi-action-face :underline t))
   "Face for a trace / requirement / path reference."
   :group 'valsi-faces)
 
@@ -162,12 +167,12 @@ warnings remain visible.  Reopen a view after changing this setting."
   :group 'valsi-faces)
 
 (defface valsi-emphasis-face
-  '((t :inherit valsi-attention-face))
+  '((t :inherit valsi-section-face))
   "Face for imperative emphasis markers (IMPORTANT / YOU MUST)."
   :group 'valsi-faces)
 
 (defface valsi-link-face
-  '((t :inherit valsi-action-face))
+  '((t :inherit valsi-action-face :underline t))
   "Face for a wiki-style [[link]] or @import."
   :group 'valsi-faces)
 
@@ -262,6 +267,7 @@ when no standard character suggests the same action."
   "Style a Valsi-owned panel and optionally install its TITLE.
 Keep table column headers, document fonts and terminal metrics intact."
   (face-remap-set-base 'button 'valsi-action-face)
+  (face-remap-set-base 'highlight 'valsi-hover-face)
   (face-remap-set-base 'hl-line 'valsi-current-row-face)
   (face-remap-set-base 'tabulated-list-fake-header 'valsi-section-face)
   (setq-local line-spacing 0.18
