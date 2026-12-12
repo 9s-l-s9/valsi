@@ -478,10 +478,11 @@ Nil falls back to `revert-buffer'.")
 (defun valsi-view-toggle-section ()
   "Toggle the native Valsi section at point."
   (interactive)
-  (let ((id (get-text-property (line-beginning-position) 'valsi-section-id)))
+  (let* ((start (line-beginning-position))
+         (id (get-text-property start 'valsi-section-id)))
     (unless id (user-error "No collapsible section at point"))
-    (puthash id
-             (not (valsi-view-section-expanded-p id t))
+    ;; Before the first toggle, only the rendered heading knows its default.
+    (puthash id (not (get-text-property start 'valsi-section-expanded))
              valsi-view-section-state)
     (if valsi-view-section-render-function
         (funcall valsi-view-section-render-function)
@@ -505,7 +506,8 @@ expanded state.  BODY is a function called with no arguments."
     (insert "\n")
     (add-text-properties
      start (point)
-     `(valsi-section-id ,id valsi-row-id ,(format "section:%s" id)
+     `(valsi-section-id ,id valsi-section-expanded ,expanded
+                       valsi-row-id ,(format "section:%s" id)
                        mouse-face highlight help-echo "TAB toggles section"))
     (when expanded (funcall body))))
 

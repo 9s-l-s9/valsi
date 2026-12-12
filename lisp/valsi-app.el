@@ -431,6 +431,7 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
   "Jump to BUTTON's family in the Artifacts section, expanded."
   (let ((id (format "family:%s" (button-get button 'valsi-grammar))))
     (valsi-view-section-expanded-p id nil) ; ensure the state table exists
+    (puthash 'artifacts t valsi-view-section-state)
     (puthash id t valsi-view-section-state)
     (valsi-app--render)
     (goto-char (point-min))
@@ -799,6 +800,7 @@ Diagnostics and semantic staleness count only for an open artifact."
     (add-text-properties
      start (point)
      `(valsi-section-id ,(format "family:%s" grammar)
+                       valsi-section-expanded ,expanded
                        valsi-row-id ,(format "family:%s" grammar)))
     (when expanded
       (dolist (item items)

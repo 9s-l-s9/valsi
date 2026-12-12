@@ -91,6 +91,41 @@
                                           'valsi-row-id)
                        "section:artifacts"))))))
 
+(ert-deftest valsi-app-first-tab-opens-collapsed-sections ()
+  "Toggle each initially folded heading on the first keystroke."
+  (with-temp-buffer
+    (valsi-app-mode)
+    (setq valsi-app--root default-directory
+          valsi-app--entries (list (list :file (expand-file-name "PLAN.md")
+                                         :grammar 'plan :state "clean")))
+    (valsi-app--render)
+    (dolist (id '("family:plan" project))
+      (goto-char (point-min))
+      (let ((row (text-property-search-forward 'valsi-section-id id #'equal)))
+        (goto-char (prop-match-beginning row)))
+      (should-not (valsi-view-section-expanded-p id nil))
+      (call-interactively (key-binding (kbd "TAB")))
+      (should (valsi-view-section-expanded-p id nil))
+      (should (equal (get-text-property (line-beginning-position) 'valsi-section-id) id))
+      (call-interactively (key-binding (kbd "TAB")))
+      (should-not (valsi-view-section-expanded-p id nil)))))
+
+(ert-deftest valsi-app-overview-opens-folded-artifacts ()
+  "A family jump reveals its destination and puts point on the heading."
+  (with-temp-buffer
+    (valsi-app-mode)
+    (setq valsi-app--root default-directory
+          valsi-app--entries (list (list :file (expand-file-name "PLAN.md")
+                                         :grammar 'plan :state "clean")))
+    (valsi-app--render)
+    (puthash 'artifacts nil valsi-view-section-state)
+    (valsi-app--render)
+    (goto-char (point-min))
+    (search-forward "Plan")
+    (valsi-app-activate)
+    (should (equal (get-text-property (point) 'valsi-section-id) "family:plan"))
+    (should (search-forward "PLAN.md" nil t))))
+
 (ert-deftest valsi-app-hub-orders-and-hides-empty-sections ()
   "The project hub uses the planned hierarchy without empty noise."
   (with-temp-buffer
