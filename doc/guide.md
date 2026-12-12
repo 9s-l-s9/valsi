@@ -14,6 +14,25 @@ emacs -Q -L lisp -l valsi-demo.el
 On task 1.2 in [the sample plan](../examples/PLAN.md), press `C-c n t`.
 Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same demo.
 
+## Demo walkthrough
+
+The [video](demo/valsi.mp4?raw=true) follows a change to a sample Emacs Lisp
+package, `checklist.el`. The parser and the Texinfo manual live in separate
+repositories. The recording uses [Nano Emacs](https://github.com/rougier/nano-emacs),
+Markdown mode and Eat. Local scripts supply the terminal replies and status
+reports. The echo area shows each Valsi command and its keys.
+
+| Time | Keys | What happens |
+| --- | --- | --- |
+| 0:00 | `C-c n A` | Open the workspace. The parser agent changes from working to needs input. |
+| 0:05 | `SPC` | Preview the question. Should both `[x]` and `[X]` count as done? |
+| 0:09 | `RET` | Open the terminal, type “Yes, accept both.” and press Return to send. |
+| 0:17 | `C-c n b`, then `t` | After the checks pass, return to task T002 in Browse and mark it complete. |
+| 0:22 | `C-c n A`, then `n` | Return to the workspace and select the writer in `checklist-doc`. |
+| 0:25 | `E` | Draft a prompt asking the writer to document both forms in `checklist.texi`. |
+| 0:33 | `C-c C-c` | Paste the draft into the terminal and review it. |
+| 0:35 | `RET` | Send the prompt. The writer returns a Texinfo example. |
+
 ## What you can do
 
 - **Work across project knowledge.** A Magit-like project hub, family dashboards

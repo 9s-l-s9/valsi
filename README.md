@@ -9,6 +9,15 @@ reply in the terminal and jump back to the exact line in your plan.
 Plans and decisions stay in ordinary Markdown. Valsi recognizes tasks,
 links and headings so you can navigate, update and comment on them.
 
+## Demo
+
+![In Emacs, a developer answers a parser question, checks off the task and asks a second agent to update the Texinfo manual.](doc/demo/valsi.gif)
+
+[Download the 40-second video](doc/demo/valsi.mp4?raw=true) ·
+[Follow the keystrokes](doc/guide.md#demo-walkthrough)
+
+Recorded in [Nano Emacs](https://github.com/rougier/nano-emacs) with scripted local agents.
+
 ## Getting started
 
 Try the sample plan without an agent or API key. The
