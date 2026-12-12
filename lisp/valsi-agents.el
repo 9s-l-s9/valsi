@@ -28,9 +28,11 @@
 (defvar-local valsi-agents--projects nil "Workspace roots in display order.")
 (defvar-local valsi-agents--folded nil "Project roots with hidden sessions.")
 (defvar-local valsi-agents--attention-only nil "Whether to show pending items only.")
-(defvar-local valsi-agents--preview nil
-  "Current preview as (AGENT PANEL WINDOW HEADER).
-WINDOW is nil if the terminal was already visible.")
+(cl-defstruct (valsi-agents--preview (:constructor valsi-agents--make-preview))
+  "A terminal display and the window header to restore when leaving it."
+  agent panel window owned previous header)
+
+(defvar-local valsi-agents--preview nil "The active terminal preview.")
 
 (defun valsi-agents--pending (agents)
   "List pending AGENTS, putting questions before unseen results."
@@ -237,7 +239,7 @@ Use it in place of the Valsi label in a header line."
     (set-buffer-modified-p nil)
     ;; Never follow an asynchronous replacement or a filter change.
     (when (and valsi-agents--preview
-               (not (and (eq target (car valsi-agents--preview))
+               (not (and (eq target (valsi-agents--preview-agent valsi-agents--preview))
                          (valsi-terminal-agent--live-p target))))
       (valsi-agents--end-preview))))
 
@@ -271,10 +273,13 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents--end-preview ()
   "Release the preview, removing only the temporary split we still own."
   (when valsi-agents--preview
-    (pcase-let ((`(,agent ,_panel ,window ,header) valsi-agents--preview))
-      (setq valsi-agents--preview nil header-line-format header)
+    (pcase-let (((cl-struct valsi-agents--preview agent window owned previous header)
+                 valsi-agents--preview))
+      (setq valsi-agents--preview nil)
       (remove-hook 'window-state-change-functions #'valsi-agents--check-preview)
-      (when (and window (window-live-p window)
+      (when (and (window-live-p window) (eq (window-parameter window 'header-line-format) header))
+        (set-window-parameter window 'header-line-format previous))
+      (when (and owned (window-live-p window)
                  (eq (window-buffer window) (valsi-terminal-agent-instance-buffer agent))
                  (not (eq window (selected-window)))
                  (not (eq (window-main-window (window-frame window)) window)))
@@ -283,14 +288,13 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents--preview-intact-p ()
   "Return non-nil if the workspace still controls the preview."
   (pcase valsi-agents--preview
-    (`(,agent ,panel ,window ,_)
+    ((cl-struct valsi-agents--preview agent panel window header)
      (and (window-live-p panel)
           (eq (current-buffer) (window-buffer panel))
           (eq panel (frame-selected-window (window-frame panel)))
-          (let ((buffer (valsi-terminal-agent-instance-buffer agent)))
-            (if window
-                (and (window-live-p window) (eq (window-buffer window) buffer))
-              (get-buffer-window buffer (window-frame panel))))))))
+          (window-live-p window)
+          (eq (window-parameter window 'header-line-format) header)
+          (eq (window-buffer window) (valsi-terminal-agent-instance-buffer agent))))))
 
 (defun valsi-agents--check-preview (_frame)
   "Release an abandoned preview after a window change."
@@ -324,18 +328,25 @@ Use it in place of the Valsi label in a header line."
          (panel (selected-window)))
     ;; An existing terminal window belongs to the user.  Never reuse it
     ;; for a different agent or remove it when leaving preview.
-    (when (and valsi-agents--preview
-               (or (not (valsi-agents--preview-intact-p))
-                   (not (eq panel (nth 1 valsi-agents--preview)))
-                   (and visible (not (eq visible (nth 2 valsi-agents--preview))))))
-      (valsi-agents--end-preview))
-    (let ((header (if valsi-agents--preview (nth 3 valsi-agents--preview) header-line-format))
-          (window (nth 2 valsi-agents--preview)))
-      (unless (get-buffer-window buffer)
-        (if window (set-window-buffer window buffer)
-          (setq window (valsi-agents--preview-split buffer))))
-      (setq valsi-agents--preview (list agent panel window header)
-            header-line-format (list header (propertize " · Preview" 'face 'valsi-state-face)))
+    (when-let* ((old valsi-agents--preview))
+      (unless (and (valsi-agents--preview-intact-p)
+                   (eq panel (valsi-agents--preview-panel old))
+                   (valsi-agents--preview-owned old)
+                   (or (not visible) (eq visible (valsi-agents--preview-window old))))
+        (valsi-agents--end-preview)))
+    ;; A custom workspace header can align content to the right edge.
+    ;; Label the preview itself without modifying either buffer's header.
+    (let* ((header (valsi-terminal-agent--action-header agent "Preview" "RET open   q close"))
+           (reuse (and valsi-agents--preview (valsi-agents--preview-window valsi-agents--preview)))
+           (window (or reuse visible (valsi-agents--preview-split buffer)))
+           (previous (if reuse (valsi-agents--preview-previous valsi-agents--preview)
+                       (window-parameter window 'header-line-format))))
+      (when reuse (set-window-buffer window buffer))
+      (set-window-parameter window 'header-line-format header)
+      (setq valsi-agents--preview
+            (valsi-agents--make-preview :agent agent :panel panel :window window
+                                        :owned (if reuse t (not visible))
+                                        :previous previous :header header))
       (add-hook 'window-state-change-functions #'valsi-agents--check-preview))))
 
 (defun valsi-agents-preview ()
@@ -501,7 +512,7 @@ Previewing a result leaves it unread."
         (name (valsi-terminal-agent-instance-name agent)))
     (unless (memq agent (valsi-terminal-agent-list))
       (user-error "Agent changed, refresh the list"))
-    (if (eq agent (car valsi-agents--preview))
+    (if (and valsi-agents--preview (eq agent (valsi-agents--preview-agent valsi-agents--preview)))
         (valsi-agents--visit (lambda () (valsi-terminal-agent-show agent)))
       (valsi-agents--visit
        (lambda ()

@@ -105,6 +105,34 @@
         (should (eq agent (valsi-agents--selected)))
         (should (eq buffer (window-buffer window)))))))
 
+(ert-deftest valsi-preview-label-is-local-to-the-window ()
+  "Keep custom panel and terminal headers intact, even across row changes."
+  (valsi-terminal-agent-test--with-root
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((agent (valsi-agent "visible" 'pi))
+             (window (selected-window))
+             (buffer (current-buffer))
+             (terminal-header header-line-format)
+             (other (valsi-terminal-agent--start root "other" 'codex)))
+        (set-window-parameter window 'header-line-format "Original")
+        (valsi-agents root)
+        (setq-local header-line-format "Custom workspace")
+        (valsi-agents--goto 'valsi-agent agent)
+        (execute-kbd-macro (kbd "SPC"))
+        (should (equal "Custom workspace" header-line-format))
+        (should (eq terminal-header (buffer-local-value 'header-line-format buffer)))
+        (should (string-match-p "Preview.*visible"
+                                (cadr (window-parameter window 'header-line-format))))
+        (execute-kbd-macro (kbd "n"))
+        (should (equal "Original" (window-parameter window 'header-line-format)))
+        (let ((split (get-buffer-window (valsi-terminal-agent-instance-buffer other))))
+          (should (string-match-p "Preview.*other"
+                                  (cadr (window-parameter split 'header-line-format)))))
+        (execute-kbd-macro (kbd "p q"))
+        (should (equal "Original" (window-parameter window 'header-line-format)))
+        (should (equal "Custom workspace" header-line-format))))))
+
 (ert-deftest valsi-preview-lifecycle ()
   "A stopped or replaced session cannot take over an active preview."
   (valsi-terminal-agent-test--with-root

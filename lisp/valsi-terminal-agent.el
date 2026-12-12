@@ -271,6 +271,19 @@ This client-side reporting boundary is outside AAP."
     (propertize (string-replace "%" "%%" (valsi-terminal-agent-project-label root roots))
                 'help-echo root)))
 
+(defun valsi-terminal-agent--action-header (instance title keys)
+  "Show TITLE and INSTANCE in the header, adding KEYS when they fit."
+  (let* ((root (valsi-terminal-agent-instance-root instance))
+         (name (valsi-terminal-agent-instance-name instance))
+         (label (concat (propertize (concat " " title "  ") 'face 'valsi-section-face)
+                        (valsi-terminal-agent--header-label root (valsi-project-roots))
+                        " · " (string-replace "%" "%%" name)))
+         (hint (propertize (concat "   " keys) 'face 'valsi-state-face)))
+    `("" ,label
+      (:eval (when (and valsi-show-key-hints
+                        (< ,(+ (string-width label) (string-width hint)) (window-body-width)))
+               ,hint)))))
+
 (defun valsi-terminal-agent--refresh-labels ()
   "Refresh existing terminal headers after adding or removing a project."
   (when-let* ((agents (valsi-terminal-agent-list)))

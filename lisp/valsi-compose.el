@@ -79,12 +79,8 @@ Keep the draft on failure, including when the original agent has stopped."
                       valsi-project-root root
                       default-directory root
                       header-line-format
-                      `("" ,(propertize " Prompt  " 'face 'valsi-section-face)
-                        ,(valsi-terminal-agent--header-label root (valsi-project-roots))
-                        " · " ,(string-replace "%" "%%" name)
-                        (:eval (when valsi-show-key-hints
-                                 (propertize "   C-c C-c paste   C-c C-k hide"
-                                             'face 'valsi-state-face)))))
+                      (valsi-terminal-agent--action-header
+                       instance "Prompt" "C-c C-c paste   C-c C-k hide"))
           (current-buffer)))))
 
 ;;;###autoload
