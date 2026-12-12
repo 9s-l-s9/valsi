@@ -21,11 +21,12 @@ never a silent overwrite. The bridge is client-side and is *not* part of AAP.
    context and loads them itself (ADR 0006), so pasting them would duplicate
    that context. In an instruction file, `valsi-instruction-effective-at-point`
    shows the nearest-wins scope that applies.
-4. **Hands the prompt to the project agent terminal**. Review-before-submit is
-   the default: Valsi inserts the prompt into stock Pi, Codex CLI, Claude Code,
-   or a configured custom CLI without pretending to own that CLI's transcript
-   or submission keys. A separate explicit command may submit immediately when
-   the backend supports safe input injection.
+4. **Selects the recipient** when more than one agent is running in this
+   project, including when one is named `primary`. The only live agent
+   receives the prompt directly. With none running, Valsi starts `primary`.
+5. **Pastes for review** and labels the receiving agent
+   with the task reference. Submission remains a separate user action.
+   If startup paste readiness times out, check the terminal and retry.
 
 Pi can provide richer artifact resolution through the Valsi extension and AAP.
 Other CLIs may use a future MCP/AAP face. Valsi never scrapes terminal output to

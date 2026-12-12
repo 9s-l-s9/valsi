@@ -242,9 +242,10 @@
 
 (ert-deftest valsi-test-plan-agent-dispatch-pastes-without-submit ()
   "Dispatch pastes the task prompt into the mocked agent terminal."
-  (let (inserted)
+  (let (inserted task)
     (cl-letf (((symbol-function 'valsi-terminal-agent-insert)
-               (lambda (text &optional _name) (setq inserted text)))
+               (lambda (text &optional _name reference)
+                 (setq inserted text task reference)))
               ((symbol-function 'message) #'ignore))
       (with-temp-buffer
         (insert valsi-plan-agent-test--plan)
@@ -252,6 +253,7 @@
         (search-forward "1.1")
         (valsi-plan-dispatch-task)))
     (should inserted)
+    (should (equal "@task:1.1" task))
     (should (string-match-p "Implement task 1.1" inserted))
     (should (string-match-p "context hints" inserted))))
 

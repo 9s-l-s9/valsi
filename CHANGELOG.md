@@ -9,6 +9,8 @@ grammar activates.
 
 ### Added
 
+- Plan handoffs label the receiving agent with the task reference.
+
 - Optional `make coverage` reports execution points and missed lines using
   built-in Emacs instrumentation, without an external dependency or coverage
   threshold. Direct tests cover context ownership, verification, SemVer,
@@ -67,6 +69,10 @@ grammar activates.
 - `valsi-plan--parse-current` split into per-line helpers.
 
 ### Fixed
+
+- Valsi restores terminal input on agent focus, including with Meow.
+  Startup pastes wait for the CLI to enable bracketed paste to avoid
+  truncation. Handoffs ask for a recipient when multiple agents are live.
 
 - Plan review preserves hidden text and supports applying edits in Browse.
   Removals show and remove attached steps, traces and metadata together.

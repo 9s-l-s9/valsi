@@ -439,14 +439,15 @@ CHANGED-FILES identifies edits that may be analyzed incrementally."
 
 (defun valsi-app--agent-button (button)
   "Focus the terminal agent represented by BUTTON."
-  (let ((buffer (button-get button 'valsi-buffer))
+  (let ((agent (valsi-terminal-agent-get valsi-app--root
+                                         (button-get button 'valsi-agent-name)))
         (root valsi-app--root))
-    (unless (buffer-live-p buffer)
+    (unless agent
       (user-error "Agent %s is stopped; a restarts it, k dismisses it"
                   (button-get button 'valsi-agent-name)))
     (valsi-app-hide-sidebars)
-    (switch-to-buffer buffer)
-    (valsi-app-show-command-rail buffer root)))
+    (valsi-terminal-agent-show agent)
+    (valsi-app-show-command-rail (valsi-terminal-agent-instance-buffer agent) root)))
 
 (defun valsi-app--selected-agent ()
   "Return the registered agent on the current hub row, or nil."
@@ -1270,6 +1271,7 @@ target belonging to a different row."
     ("T" "tree" valsi-app-project-tree)
     ("b" "buffers" project-switch-to-buffer)]
    ["Agents"
+    ("!" "next needing attention" valsi-agents-next-attention)
     ("a" "agent terminal" valsi-app-open-agent)
     ("N" "new named agent" valsi-agent-new)
     ("S" "switch agent" valsi-agent-switch)
@@ -1669,9 +1671,11 @@ An empty query clears the filter."
     (call-interactively #'project-dired)))
 
 (defun valsi-app-focus-agent ()
-  "Focus the current project's primary terminal agent."
+  "Focus this agent, the selected agent, or the project primary."
   (interactive)
-  (valsi-agent))
+  (if-let* ((current (valsi-terminal-agent-current)))
+      (valsi-terminal-agent-show current)
+    (valsi-app-open-agent)))
 
 (defun valsi-app-focus-artifacts ()
   "Focus or open the current project's compact artifact index."
@@ -1695,7 +1699,7 @@ An empty query clears the filter."
 This compatibility command no longer creates the former composition layout."
   (interactive)
   (valsi-app-hide-sidebars)
-  (valsi-agent))
+  (valsi-app-focus-agent))
 
 (defun valsi-app--agents-changed ()
   "Redraw live project views after a terminal lifecycle change."

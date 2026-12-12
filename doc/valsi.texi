@@ -384,13 +384,18 @@ project reads, edits, and commands follow the CLI's own sandbox and approval
 settings; selecting a task or artifact is semantic context rather than a
 per-file permission grant.
 
-Independent commands open the hub, agent terminal, artifact index, or a
-convenience terminal-plus-index layout.  Normal Emacs window commands remain
-authoritative.  Leaving the application restores the saved window
-configuration without killing the agent process.
+Focusing an agent through Valsi restores Eat input, including Meow Insert
+when active.  Set @code{valsi-terminal-agent-auto-input} to nil to preserve
+the current mode.  @kbd{C-c n i} resumes input.  @kbd{C-c n e} sends Escape
+directly to the CLI.  For Pi, Codex and Claude, the first handoff, yank or
+terminal paste waits up to @code{valsi-terminal-agent-paste-timeout} seconds
+for bracketed paste.  A timeout sends nothing.  Check the terminal and retry.
+Set the timeout to nil to disable this wait.
 
 Artifact handoff is explicit.  A command inserts a stable artifact path or task
-identifier into the selected agent prompt without submitting it.  Pi can
+identifier into the selected agent prompt without submitting it.  When
+several agents are running in this project, choose the recipient.  Plan
+dispatch labels the receiving agent with the task reference.  Pi can
 resolve richer context through Valsi's extension and AAP.  Other CLIs may use a
 future MCP/AAP face; without it, the reference remains useful plain text.
 

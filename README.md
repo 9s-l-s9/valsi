@@ -113,6 +113,23 @@ terminals, with single-key navigation (`n`/`p`, `TAB`, `RET`, `g`,
 terminal; the CLI keeps its own prompt, tools, and credentials, and
 Valsi hands it artifact context rather than wrapping it.
 
+### Managing agents
+
+When several agents are running in the project, artifact and plan handoffs
+ask which one should receive the text. Plan dispatch also labels the
+recipient with the task reference. Review the prompt before submitting it.
+
+Opening an agent through Valsi puts Eat in input mode and enters Meow Insert
+when applicable. Set `valsi-terminal-agent-auto-input` to nil to keep your
+current mode. `C-c n i` resumes typing and `C-c n e` sends Escape to the CLI.
+On startup, Valsi waits up to eight seconds for Pi, Claude or Codex to enable
+bracketed paste before a handoff, `C-y` or a terminal paste. A timeout sends
+nothing. Check the terminal, then retry. Customize
+`valsi-terminal-agent-paste-timeout` for slower startup or set it to nil to
+disable the wait. Custom commands use Eat's ordinary paste behavior.
+
+### Agent sessions and projects
+
 Pi chooses its provider and model from its own configuration. Valsi passes
 `--session-id` with a stable identity for each canonical project path and agent
 name, including `primary`. Different names get independent transcripts;

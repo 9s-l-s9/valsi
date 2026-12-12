@@ -19,6 +19,12 @@
 (require 'valsi-project)
 
 (defvar eat-terminal)
+(declare-function eat-semi-char-mode "eat")
+(declare-function eat-self-input "eat" (n &optional e))
+(declare-function eat--t-term-bracketed-yank "eat" (terminal))
+(declare-function eat-yank "eat" (&optional arg))
+(declare-function eat-xterm-paste "eat" (event))
+(declare-function meow-insert "meow-command")
 (declare-function eat-term-send-string-as-yank "eat" (terminal args))
 (declare-function valsi "valsi-app")
 (declare-function valsi-app-focus-agent "valsi-app")
@@ -70,6 +76,23 @@ Pi remains usable without this extension, with terminal-only capability."
   :type '(choice (const nil) file)
   :group 'valsi-terminal-agent)
 
+(defcustom valsi-terminal-agent-auto-input t
+  "Enter terminal input when a Valsi command focuses a live agent.
+When Meow is active this also enters Insert.  Ordinary Emacs window
+changes preserve the current mode, for example when reading scrollback."
+  :type 'boolean
+  :group 'valsi-terminal-agent)
+
+(defcustom valsi-terminal-agent-paste-timeout 8
+  "Seconds to wait for a new TUI to enable bracketed paste.
+Set to nil for programs that do not support it.  Custom commands never
+wait.  This affects pasting, not typing or answering startup questions."
+  :type '(choice (const nil) number)
+  :group 'valsi-terminal-agent)
+
+(defvar-local valsi-terminal-agent--await-paste nil
+  "Non-nil until the agent first enables bracketed paste.")
+
 (cl-defstruct (valsi-terminal-agent-instance
                (:constructor valsi-terminal-agent-instance-create))
   "Lightweight metadata for one real agent terminal.
@@ -90,6 +113,13 @@ artifact reference.  No transcript, session, or credential data belongs here."
   (and (valsi-terminal-agent--live-p instance)
        (memq (valsi-terminal-agent-instance-status instance) '(blocked done))))
 
+(defun valsi-terminal-agent--current-live-p (instance)
+  "Return non-nil if INSTANCE is still the live owner of its name."
+  (and instance
+       (eq instance (valsi-terminal-agent-get
+                     (valsi-terminal-agent-instance-root instance)
+                     (valsi-terminal-agent-instance-name instance)))))
+
 (defun valsi-terminal-agent-status-label (instance)
   "Return an evidence-based status label for INSTANCE."
   (if (valsi-terminal-agent--live-p instance)
@@ -107,25 +137,18 @@ This client-side reporting boundary is outside AAP."
     (user-error "Unknown agent task status: %s" status))
   (unless (or (null detail) (stringp detail))
     (user-error "Agent status detail must be text"))
-  (unless (and (eq instance
-                   (gethash (valsi-terminal-agent--key
-                             (valsi-terminal-agent-instance-root instance)
-                             (valsi-terminal-agent-instance-name instance))
-                            valsi-terminal-agent--instances))
-               (valsi-terminal-agent--live-p instance))
+  (unless (valsi-terminal-agent--current-live-p instance)
     (user-error "Agent instance is no longer running"))
   (setf (valsi-terminal-agent-instance-status instance) status
         (valsi-terminal-agent-instance-detail instance) detail)
   (run-hooks 'valsi-terminal-agent-change-hook))
 
-(defun valsi-terminal-agent-set-status ()
-  "Record an explicit task status for this project's named agent."
+(defun valsi-terminal-agent-set-status (&optional instance)
+  "Record an explicit task status for INSTANCE or a live project agent."
   (interactive)
-  (let* ((root (valsi-terminal-agent-project-root))
-         (name (valsi-terminal-agent--read-name root))
-         (instance (valsi-terminal-agent-get root name))
+  (let* ((instance (or instance (valsi-terminal-agent-current)
+                       (valsi-terminal-agent--choose "Set status for: ")))
          (status (completing-read "Task status: " '("working" "blocked" "done" "idle" "unknown") nil t)))
-    (unless instance (user-error "Agent %s is not running" name))
     (valsi-terminal-agent-report-status
      instance (unless (equal status "unknown") (intern status)))))
 
@@ -251,11 +274,15 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
     (define-key map (kbd "C-c n w") #'valsi-project-switch)
     (define-key map (kbd "C-c n a") #'valsi-app-focus-artifacts)
     (define-key map (kbd "C-c n f") #'valsi-app-focus-agent)
+    (define-key map (kbd "C-c n i") #'valsi-terminal-agent-input)
+    (define-key map (kbd "C-c n e") #'valsi-terminal-agent-escape)
     (define-key map (kbd "C-c n 1") #'valsi-terminal-agent-focus)
     (define-key map (kbd "C-c n 2") #'valsi-agent-with-artifacts)
     (define-key map (kbd "C-c n q") #'valsi-app-leave)
     (define-key map (kbd "C-c n m") #'valsi-terminal-agent-menu)
     (define-key map (kbd "M-n") #'valsi-terminal-agent-menu)
+    (define-key map [remap eat-yank] #'valsi-terminal-agent-yank)
+    (define-key map [remap eat-xterm-paste] #'valsi-terminal-agent-paste)
     ;; Pi enables terminal mouse reporting.  Without explicit higher-priority
     ;; bindings Eat forwards wheel events to Pi, where they navigate prompt
     ;; history instead of moving through terminal scrollback.
@@ -292,15 +319,96 @@ Deliberately small: the CLI owns every printable key."
   [["Workspace"
     ("P" "projects" valsi-projects)
     ("w" "switch project" valsi-project-switch)
-    ("s" "record task status" valsi-terminal-agent-set-status)
-    ("k" "stop agent" valsi-terminal-agent-stop)
     ("c" "project hub" valsi)
     ("a" "artifact index" valsi-app-focus-artifacts)
     ("f" "focus agent" valsi-app-focus-agent)
-    ("q" "leave" valsi-app-leave)]])
+    ("q" "leave" valsi-app-leave)]
+   ["Agents"
+    ("N" "new agent" valsi-agent-new)
+    ("S" "switch agent" valsi-agent-switch)
+    ("s" "record task status" valsi-terminal-agent-set-status)
+    ("k" "stop agent" valsi-terminal-agent-stop)]
+   ["Input"
+    ("i" "resume typing" valsi-terminal-agent-input)
+    ("e" "send Escape" valsi-terminal-agent-escape)]])
 
 (define-obsolete-function-alias 'valsi-terminal-agent-help
   'valsi-terminal-agent-menu "1.1")
+
+(defun valsi-terminal-agent-input ()
+  "Resume typing in this agent's Eat terminal, including under Meow."
+  (interactive)
+  (unless (and (derived-mode-p 'eat-mode) (bound-and-true-p eat-terminal))
+    (user-error "No active Eat terminal"))
+  (when (and (bound-and-true-p meow-mode)
+             (not (bound-and-true-p meow-insert-mode))
+             (fboundp 'meow-insert))
+    (meow-insert))
+  ;; Meow's Insert hook may already have selected an Eat input mode.
+  (unless (or (bound-and-true-p eat--semi-char-mode)
+              (bound-and-true-p eat--char-mode))
+    (eat-semi-char-mode)))
+
+(defun valsi-terminal-agent-escape ()
+  "Send a literal Escape to the CLI, even when a modal editor owns ESC."
+  (interactive)
+  (valsi-terminal-agent-input)
+  (eat-self-input 1 ?\e))
+
+(defun valsi-terminal-agent--prepare-paste ()
+  "Wait for the prompt's paste mode before sending the first paste.
+Pasting into a newly spawned PTY can truncate a long line or echo it
+before the CLI takes over.  Never queue a delayed send or retry a paste."
+  (when (and valsi-terminal-agent--await-paste
+             valsi-terminal-agent-paste-timeout
+             ;; Eat 0.9.4 exposes no public predicate for this mode.
+             (fboundp 'eat--t-term-bracketed-yank))
+    (let ((buffer (current-buffer))
+          (process (get-buffer-process (current-buffer)))
+          (deadline (+ (float-time) valsi-terminal-agent-paste-timeout)))
+      (while (and (eq buffer (current-buffer)) (process-live-p process) eat-terminal
+                  (not (eat--t-term-bracketed-yank eat-terminal))
+                  (< (float-time) deadline))
+        (accept-process-output process 0.05))
+      (unless (and (eq buffer (current-buffer)) (process-live-p process) eat-terminal
+                   (eq process (get-buffer-process buffer))
+                   (eat--t-term-bracketed-yank eat-terminal))
+        (user-error "Agent not ready for paste, nothing sent.  Check its terminal"))
+      (setq valsi-terminal-agent--await-paste nil))))
+
+(defun valsi-terminal-agent-yank (&optional arg)
+  "Yank into a ready agent terminal, passing ARG to Eat."
+  (interactive "*P")
+  (valsi-terminal-agent--prepare-paste)
+  (eat-yank arg))
+
+(defun valsi-terminal-agent-paste (event)
+  "Forward terminal paste EVENT to Eat once the agent is ready."
+  (interactive "e")
+  (valsi-terminal-agent--prepare-paste)
+  (eat-xterm-paste event))
+
+(defun valsi-terminal-agent-current ()
+  "Return the instance associated with the current terminal, if any."
+  (seq-find (lambda (instance)
+              (eq (current-buffer) (valsi-terminal-agent-instance-buffer instance)))
+            (valsi-terminal-agent-list)))
+
+(defun valsi-terminal-agent-show (instance)
+  "Select live INSTANCE, reusing an existing window in this frame."
+  (unless (valsi-terminal-agent--current-live-p instance)
+    (user-error "Agent %s is no longer running"
+                (valsi-terminal-agent-instance-name instance)))
+  (let ((buffer (valsi-terminal-agent-instance-buffer instance)))
+    (if-let* ((visible (get-buffer-window buffer)))
+        (select-window visible)
+      (when (or (window-dedicated-p) (window-parameter nil 'window-side))
+        (select-window (or (get-mru-window nil nil nil t)
+                           (user-error "No ordinary window available"))))
+      (switch-to-buffer buffer))
+    (when (and valsi-terminal-agent-auto-input (derived-mode-p 'eat-mode))
+      (valsi-terminal-agent-input)))
+  instance)
 
 (defun valsi-terminal-agent--start (root name backend)
   "Start and return agent NAME using BACKEND at ROOT."
@@ -337,8 +445,12 @@ Deliberately small: the CLI owns every printable key."
     (with-current-buffer buffer
       (setq-local default-directory root)
       (setq-local valsi-project-root root)
+      (setq-local valsi-terminal-agent--await-paste
+                  (and (derived-mode-p 'eat-mode) (memq backend '(pi claude codex))))
       (setq-local header-line-format
                   `(" Valsi AGENT · "
+                    ,(string-replace "%" "%%" name)
+                    " · "
                     ,(symbol-name backend)
                     " · "
                     ;; Strings in mode-line constructs expand %-sequences.
@@ -389,8 +501,8 @@ Deliberately small: the CLI owns every printable key."
   "Return agent NAME without surrounding whitespace.
 Signal a user error when nothing remains."
   (let ((name (string-trim (or name ""))))
-    (when (string-empty-p name)
-      (user-error "Agent name must not be empty"))
+    (when (or (string-empty-p name) (string-match-p "[[:cntrl:]]" name))
+      (user-error "Enter a nonempty agent name without control characters"))
     name))
 
 (defun valsi-terminal-agent--read-name (root &optional prompt new)
@@ -407,6 +519,21 @@ offered for reuse and no running name is proposed as the default."
      (completing-read (or prompt "Agent name: ") names nil nil nil nil
                       (if (and (not new) (member "primary" names)) "primary" nil)))))
 
+(defun valsi-terminal-agent--choose (prompt &optional instances)
+  "Read a live agent with PROMPT from INSTANCES or the current project."
+  (let* ((agents (or instances
+                     (seq-filter #'valsi-terminal-agent--live-p
+                                 (valsi-terminal-agent-list
+                                  (valsi-terminal-agent-project-root)))))
+         (choices (mapcar (lambda (agent)
+                            (cons (valsi-terminal-agent-instance-name agent) agent))
+                          agents)))
+    (unless choices (user-error "No live Valsi agents in this project"))
+    (let ((agent (cdr (assoc (completing-read prompt choices nil t) choices))))
+      (unless (valsi-terminal-agent--current-live-p agent)
+        (user-error "Selected agent is no longer running"))
+      agent)))
+
 (defun valsi-terminal-agent--target (&optional name)
   "Return the current project's live target agent, optionally named NAME.
 An explicit NAME that is not running is a user error; the fallbacks apply
@@ -418,37 +545,28 @@ only when no NAME is requested."
     (if name
         (or (valsi-terminal-agent-get root name)
             (user-error "Agent %s is not running" name))
-      (or (valsi-terminal-agent-get root "primary")
-          (and (= (length instances) 1) (car instances))
+      (or (and (= (length instances) 1) (car instances))
           (and instances
-               (let ((selected
-                      (completing-read
-                       "Insert into agent: "
-                       (mapcar #'valsi-terminal-agent-instance-name instances)
-                       nil t)))
-                 (valsi-terminal-agent-get root selected)))
-          (let ((default-directory root))
-            (valsi-agent "primary" valsi-agent-terminal-backend))))))
+               (valsi-terminal-agent--choose "Insert into agent: " instances))
+          (valsi-terminal-agent--start root "primary" valsi-agent-terminal-backend)))))
 
-(defun valsi-terminal-agent-insert (text &optional name)
-  "Insert TEXT into agent NAME's terminal prompt without submitting it."
+(defun valsi-terminal-agent-insert (text &optional name task)
+  "Paste TEXT without submitting, optionally associating TASK with NAME.
+Choose between multiple live terminals when NAME is omitted."
   (let* (;; Embedded newlines are submission keys in ordinary terminal
          ;; programs.  Flatten at the shared boundary so review-before-submit
          ;; remains true for every backend, not only rich prompt editors.
          (text (string-trim
-                (replace-regexp-in-string "[\r\n]+" "  " text)))
-         (instance (valsi-terminal-agent--target name))
-         (buffer (valsi-terminal-agent-instance-buffer instance)))
-    (unless (valsi-terminal-agent--live-p instance)
-      (user-error "Agent %s is not running"
-                  (valsi-terminal-agent-instance-name instance)))
-    (with-current-buffer buffer
-      (unless (and (boundp 'eat-terminal) eat-terminal)
-        (user-error "Agent buffer is not an active Eat terminal"))
-      ;; Bracketed-yank is the terminal-safe equivalent of pasting into the
-      ;; CLI's current prompt.  Deliberately send no newline.
-      (eat-term-send-string-as-yank eat-terminal (list text)))
-    (switch-to-buffer buffer)
+                (replace-regexp-in-string "[[:cntrl:]]+" "  " text)))
+         (instance (valsi-terminal-agent--target name)))
+    (valsi-terminal-agent-show instance)
+    (unless (bound-and-true-p eat-terminal)
+      (user-error "Agent buffer is not an active Eat terminal"))
+    (valsi-terminal-agent--prepare-paste)
+    (eat-term-send-string-as-yank eat-terminal (list text))
+    (when task
+      (setf (valsi-terminal-agent-instance-task instance) task)
+      (run-hooks 'valsi-terminal-agent-change-hook))
     instance))
 
 ;;;###autoload
@@ -467,8 +585,7 @@ NAME defaults to \"primary\" and BACKEND to
          (backend (or backend valsi-agent-terminal-backend))
          (instance (or (valsi-terminal-agent-get root name)
                        (valsi-terminal-agent--start root name backend))))
-    (switch-to-buffer (valsi-terminal-agent-instance-buffer instance))
-    instance))
+    (valsi-terminal-agent-show instance)))
 
 ;;;###autoload
 (defun valsi-agent-new (name backend)
@@ -487,20 +604,15 @@ NAME defaults to \"primary\" and BACKEND to
 (defun valsi-agent-switch ()
   "Select and focus a live terminal agent in the current project."
   (interactive)
-  (let* ((root (valsi-terminal-agent-project-root))
-         (instances
-          (seq-filter #'valsi-terminal-agent--live-p
-                      (valsi-terminal-agent-list root)))
-         (names (mapcar #'valsi-terminal-agent-instance-name instances)))
-    (unless names (user-error "No live Valsi agents in this project"))
-    (valsi-agent (completing-read "Switch to agent: " names nil t))))
+  (valsi-terminal-agent-show (valsi-terminal-agent--choose "Switch to agent: ")))
 
 (defun valsi-terminal-agent-focus ()
-  "Show the current project's primary terminal as the only window."
+  "Show this agent or the project's primary terminal as the only window."
   (interactive)
-  (let ((instance (valsi-agent)))
-    (delete-other-windows)
-    (switch-to-buffer (valsi-terminal-agent-instance-buffer instance))))
+  (if-let* ((current (valsi-terminal-agent-current)))
+      (valsi-terminal-agent-show current)
+    (valsi-agent))
+  (delete-other-windows))
 
 (defun valsi-terminal-agent--read-registered (root prompt)
   "Read the name of a registered agent at ROOT, running or stopped, with PROMPT.
@@ -530,7 +642,12 @@ among the project's running and stopped agents."
          (key (valsi-terminal-agent--key root name))
          (instance (gethash key valsi-terminal-agent--instances)))
     (unless instance (user-error "No Valsi agent named %s" name))
-    (when (yes-or-no-p (format "Stop agent %s? " name))
+    (when (yes-or-no-p (format "%s agent %s in %s? "
+                               (if (valsi-terminal-agent--live-p instance)
+                                   "Stop" "Dismiss")
+                               name (valsi-project-label root)))
+      (unless (eq instance (gethash key valsi-terminal-agent--instances))
+        (user-error "Agent %s changed during confirmation" name))
       (when-let* ((buffer (valsi-terminal-agent-instance-buffer instance)))
         (when-let* ((process (get-buffer-process buffer)))
           (delete-process process))

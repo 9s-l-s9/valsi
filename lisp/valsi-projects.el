@@ -257,13 +257,13 @@ being replaced, which keeps it in its saved state."
 
 (defun valsi-projects--visit-agent (button)
   "Focus the existing terminal represented by BUTTON."
-  (let ((root (button-get button 'valsi-root))
-        (buffer (button-get button 'valsi-buffer)))
-    (unless (buffer-live-p buffer)
+  (let* ((root (button-get button 'valsi-root))
+         (agent (valsi-terminal-agent-get root (button-get button 'valsi-agent-name))))
+    (unless agent
       (user-error "Agent %s is stopped; a restarts it, k dismisses it"
                   (button-get button 'valsi-agent-name)))
     (valsi-project-switch root)
-    (switch-to-buffer buffer)))
+    (valsi-terminal-agent-show agent)))
 
 (defun valsi-projects-activate ()
   "Open the selected artifact or agent, or resume the selected project."
