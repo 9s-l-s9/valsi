@@ -1,6 +1,8 @@
 # Multiple projects in Valsi
 
-Status: implemented and verified, 2026-10-03.
+Status: implemented and verified, 2026-10-03. The compact workspace
+and SSH terminals described in [ADR 0014](../doc/adr/0014-workspace-and-ssh.md)
+extend this original overview.
 
 ## Reference and intent
 
@@ -21,9 +23,10 @@ Emacs buffers, windows and project.el remain usable.
 
 ## Interaction contract
 
-- `M-x valsi-projects` opens the working-project overview from anywhere.
-  `M-x valsi` still opens the current project hub, falling back to Projects
-  outside a project; a prefix argument explicitly opens Projects.
+- `M-x valsi-projects` opens the detailed working-project overview from
+  anywhere. `M-x valsi` opens the workspace with several working projects
+  or sessions. `M-x valsi-hub` goes directly to the current project hub.
+  A prefix argument to `M-x valsi` explicitly opens Projects.
 - `P` opens Projects and `w` switches projects in Valsi Browse views. Editable
   artifacts and terminals use `C-c n P` and `C-c n w`; `M-n` lists these actions.
 - The overview uses the same faces, sections, stable rows and refresh behavior
@@ -53,7 +56,7 @@ The later logical-repository/worktree model in `multi-agent.md` remains separate
 Agent process liveness is known; working, blocked and completed task states
 cannot be inferred from it. Valsi displays running/stopped and optional
 explicit task/status reports. Backend reporting remains outside AAP and does
-not read terminal cells. A server daemon, remote machines, automatic worktree
+not read terminal cells. A server daemon, remote reconnection, automatic worktree
 creation and automatic agent restart are separate features, not prerequisites
 for working across projects in this Emacs session.
 
@@ -98,6 +101,6 @@ including automatic resizing and keyboard navigation. This verifies native
 terminal rendering and project-backend discovery; it does not claim a live
 backend conversation or automatic task-state integration.
 
-Automatic backend task reports, process recovery after Emacs exits, remote
-session management and worktree creation remain separate follow-up features.
-They are not presented by this implementation as available behavior.
+Pi now reports task state and clarification requests through its interactive
+extension. See the [Herdr comparison](herdr-comparison.md) for the current
+limits on backend coverage, process recovery, remote sessions and worktrees.

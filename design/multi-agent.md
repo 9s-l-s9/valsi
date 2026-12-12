@@ -2,7 +2,10 @@
 
 The named terminal registry, Agents side window, task association,
 same-directory warning and Pi lifecycle reports are implemented in
-[ADR 0010](../doc/adr/0010-agent-control.md). Repository grouping, worktree
+[ADR 0010](../doc/adr/0010-agent-control.md). [ADR 0013](../doc/adr/0013-agent-attention.md)
+adds pending questions, result acknowledgement and reversible terminal
+layouts. See the [Herdr comparison](herdr-comparison.md) for the workflow
+and remaining gaps. Repository grouping, worktree
 creation and deeper collision analysis remain design proposals.
 
 This document refines the multi-agent direction in ADR 0006.  Valsi manages

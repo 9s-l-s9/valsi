@@ -34,7 +34,8 @@ and explicit worktree creation are described in `design/multi-agent.md`.
 
 ADR 0013 adds the pending agent list, seen state and frame-local navigation
 history. Pi's interactive question tool uses Pi's own dialog. The only
-additional Eat event is the fixed label `blocked`.
+additional Eat event is the fixed label `blocked`. See the
+[Herdr comparison](../design/herdr-comparison.md) for the feature boundary.
 
 [ADR 0014](adr/0014-workspace-and-ssh.md) joins working roots and named
 terminals in a compact workspace. It uses Emacs TRAMP and Eat for explicit
