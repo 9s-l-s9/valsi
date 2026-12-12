@@ -430,7 +430,8 @@ See `valsi-enter-browse-hook'.")
 (defun valsi--header-line ()
   "Return the header-line string for the current artifact buffer."
   (concat
-   (propertize " Valsi " 'face 'valsi-id-face)
+   (or (valsi-agents-header-indicator)
+       (propertize " Valsi " 'face 'valsi-id-face))
    (when valsi-show-metadata
      (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
        (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'bold)))
@@ -707,9 +708,19 @@ buffer text, only runs for markdown files."
                 'generic)
       (valsi-artifact-minor-mode 1))))
 
+(defvar valsi-global-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c n A") #'valsi-agents)
+    (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
+    (define-key map (kbd "C-c n j") #'valsi-agents-jump)
+    (define-key map (kbd "C-c n b") #'valsi-agents-back)
+    map)
+  "Agent navigation available in ordinary buffers with global Valsi.")
+
 ;;;###autoload
 (define-globalized-minor-mode valsi-global-mode
   valsi-artifact-minor-mode valsi--maybe-enable
+  :keymap valsi-global-mode-map
   :group 'valsi)
 
 (defun valsi--sync-comment-mode ()

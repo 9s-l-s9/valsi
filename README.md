@@ -177,26 +177,43 @@ and Valsi never submits the agent prompt.
 
 ### Managing agents
 
-Open `M-x valsi-agents` with `A` in the hub or Projects, or `C-c n A` in
-an agent terminal or artifact. The side window groups named terminals by
-project. Use `N` to start another agent in the selected project, then `n`
-and `p` to select one.
+Open `M-x valsi-agents` with `A` in the hub or Projects, or `C-c n A`
+with global Valsi enabled. Use `N` to start another agent. Click its name
+or use `n` and `p` to select it. Projects with identical names show their
+full paths.
+
+**Answer a question while editing.** Press `C-c n !` or click the
+`Valsi !` count. Answer in the agent's terminal and use `C-c n b` to
+return to the previous buffer, point and window layout. The count appears
+in mode lines that show `global-mode-string`. With a blank or disabled
+mode line it appears in Valsi artifact and terminal headers instead.
+`C-c n j` searches live agents across projects by name, backend, status,
+task or directory. These keys work in agent terminals and ordinary
+buffers with `valsi-global-mode`.
 
 | Key in Agents | Action |
 | --- | --- |
 | `RET` | Focus the agent or restart its stopped terminal |
 | `o` | Open alongside the current buffer, reusing a visible terminal |
+| `v`, `C-u v` | Tile live terminals for the selected project or all projects |
+| `b` | Return to the layout before a visit or split |
+| `/` | Find a running agent across projects |
+| `f` | Toggle pending questions and unseen results, with questions first |
 | `!` | Visit the next agent needing input or review across projects |
 | `s` | Set a task status manually |
 | `k` | Confirm stopping or dismissing the selected agent |
 | `q` | Close the list and return to the previous window |
 
-Use `C-c n !` to jump directly from a terminal or artifact. Multiple live
-agents in one directory share the same files. The list warns about this
-overlap. Use separate Git worktrees for independent edits.
+Pi can ask for clarification with `valsi_ask`. Valsi shows **needs input**
+until the dialog closes. Visiting a completed turn marks it seen. Merely
+displaying a background tile leaves its result pending. Codex, Claude,
+custom programs and ordinary prompts without a status event require an
+explicit status report or manual marking. A reported question blocks
+artifact handoffs until the agent leaves that state.
 
-Pi can request clarification with `valsi_ask`. While the dialog is open,
-Valsi shows **needs input** and blocks artifact handoffs.
+Multiple live agents in one directory share the same files. The grouped
+list warns about this overlap. Use separate Git worktrees for independent
+edits.
 
 When several agents are running in the project, artifact and plan handoffs
 ask which one should receive the text. Plan dispatch also labels the
@@ -255,16 +272,18 @@ Only roots persist: window layouts and running processes last for this Emacs
 session. Unavailable roots stay listed, and remote roots are opened explicitly
 instead of connecting during background overview refresh.
 
-Agent rows report `running` or `stopped` from the process. Explicit task reports
-can show `working`, `needs input`, `ready to review`, or `idle`; the middle two
-also contribute to project attention. Use `M-x valsi-terminal-agent-set-status`
-to record a status manually. Backend adapters can call
-`valsi-terminal-agent-report-status` with the current instance. The bundled
-Pi extension reports `idle` at session start, `working` during a run, and
-`ready to review` when Pi has finished processing follow-ups and retries.
-This last state says nothing about whether the task succeeded. Other agents
-use process liveness and manual reports. Valsi never infers status from
-terminal text. See [ADR 0010](doc/adr/0010-agent-control.md).
+Agent rows show `running` or `stopped` from the process. The bundled Pi
+extension reports `idle` at session start, `working` during a run,
+`needs input` during a `valsi_ask` dialog and `ready to review` after
+follow-ups and retries settle. The last state can include failed runs.
+Questions and unseen results count toward project attention. Opening
+a result through Valsi changes its label to `seen`.
+
+Use `M-x valsi-terminal-agent-set-status` to record a status manually.
+Backend adapters can call `valsi-terminal-agent-report-status` with the
+current instance. Valsi never infers status from terminal text.
+See [ADR 0010](doc/adr/0010-agent-control.md) and
+[ADR 0013](doc/adr/0013-agent-attention.md).
 
 In an artifact's Browse state, use `n`/`p` to move, `t` to cycle its
 state, `A` for the next actionable task, and `G` to jump by id/name.

@@ -418,13 +418,26 @@ explicit reports or manual status.  A settled run may have failed
 or been interrupted.  Valsi never infers status from terminal text.
 
 @code{M-x valsi-agents} opens a side window grouped by project.  Press
-@kbd{A} in Projects or the hub, or @kbd{C-c n A} from a terminal or artifact.
+@kbd{A} in Projects or the hub, or @kbd{C-c n A} with global Valsi enabled.
 Use @kbd{n} and @kbd{p} to select an agent.  @key{RET} visits or restarts
 the selected agent.  @kbd{o} opens it alongside the current buffer.
 @kbd{N} starts another named agent in the selected project, @kbd{s} sets
 status, @kbd{k} asks before stopping one and @kbd{q} closes the list.
+Click a name to open its terminal.  @kbd{v} tiles the project's live
+terminals.  @kbd{C-u v} includes all projects.  @kbd{f} toggles a list
+of questions followed by unseen results.  Visiting a completed turn
+through Valsi marks it seen.  A question stays pending until the agent
+reports another state or you update its status.
+
 @kbd{!} jumps to the next agent awaiting input or review across projects.
-Use @kbd{C-c n !} from a terminal or artifact for the same action.
+Use @kbd{C-c n !} from a terminal or with global Valsi for the same action.
+The pending count is clickable in mode lines displaying
+@code{global-mode-string}.  With a blank or disabled mode line, the
+button appears in Valsi artifact and terminal headers.
+@kbd{C-c n j} or @kbd{/} in Agents finds a
+live agent across projects.  Reply in its terminal.  @kbd{C-c n b}
+restores the previous window layout and point.  Each frame remembers
+up to eight visits in the current Emacs session.
 Agents in the same directory share files and the list highlights this.
 
 The contextual artifact sidebar shows the current semantic node and at most

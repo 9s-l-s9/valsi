@@ -30,6 +30,8 @@
 (autoload 'valsi-agents "valsi-agents" nil t)
 (autoload 'valsi-agents-next-attention "valsi-agents" nil t)
 (autoload 'valsi-agents-split "valsi-agents" nil t)
+(autoload 'valsi-agents-jump "valsi-agents" nil t)
+(autoload 'valsi-agents-back "valsi-agents" nil t)
 (declare-function valsi "valsi-app")
 (declare-function valsi-app-focus-agent "valsi-app")
 (declare-function valsi-app-focus-artifacts "valsi-app")
@@ -104,7 +106,7 @@ ROOT is the current logical project identity.  WORKTREE is the CLI's
 execution directory; they are equal until linked-worktree discovery lands.
 CAPABILITY describes Valsi integration, while TASK is an optional semantic
 artifact reference.  No transcript, session, or credential data belongs here."
-  name backend capability task root worktree buffer status detail)
+  name backend capability task root worktree buffer status detail seen)
 
 (defvar valsi-terminal-agent--instances (make-hash-table :test #'equal)
   "Map project-root/name keys to terminal agent instances.")
@@ -112,10 +114,15 @@ artifact reference.  No transcript, session, or credential data belongs here."
 (defvar valsi-terminal-agent-change-hook nil
   "Hook run after terminal lifecycle or explicit task status changes.")
 
+(defvar valsi-terminal-agent-focus-hook nil
+  "Functions called with an instance after Valsi focuses its terminal.")
+
 (defun valsi-terminal-agent-attention-p (instance)
   "Return non-nil when live INSTANCE explicitly reports needing attention."
   (and (valsi-terminal-agent--live-p instance)
-       (memq (valsi-terminal-agent-instance-status instance) '(blocked done))))
+       (pcase (valsi-terminal-agent-instance-status instance)
+         ('blocked t)
+         ('done (not (valsi-terminal-agent-instance-seen instance))))))
 
 (defun valsi-terminal-agent--current-live-p (instance)
   "Return non-nil if INSTANCE is still the live owner of its name."
@@ -128,7 +135,8 @@ artifact reference.  No transcript, session, or credential data belongs here."
   "Return an evidence-based status label for INSTANCE."
   (if (valsi-terminal-agent--live-p instance)
       (pcase (valsi-terminal-agent-instance-status instance)
-        ('working "working") ('blocked "needs input") ('done "ready to review")
+        ('working "working") ('blocked "needs input")
+        ('done (if (valsi-terminal-agent-instance-seen instance) "seen" "ready to review"))
         ('idle "idle") (_ "running"))
     "stopped"))
 
@@ -143,6 +151,8 @@ This client-side reporting boundary is outside AAP."
     (user-error "Agent status detail must be text"))
   (unless (valsi-terminal-agent--current-live-p instance)
     (user-error "Agent instance is no longer running"))
+  (unless (eq status (valsi-terminal-agent-instance-status instance))
+    (setf (valsi-terminal-agent-instance-seen instance) nil))
   (setf (valsi-terminal-agent-instance-status instance) status
         (valsi-terminal-agent-instance-detail instance) detail)
   (run-hooks 'valsi-terminal-agent-change-hook))
@@ -280,6 +290,8 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
     (define-key map (kbd "C-c n f") #'valsi-app-focus-agent)
     (define-key map (kbd "C-c n A") #'valsi-agents)
     (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
+    (define-key map (kbd "C-c n j") #'valsi-agents-jump)
+    (define-key map (kbd "C-c n b") #'valsi-agents-back)
     (define-key map (kbd "C-c n o") #'valsi-agents-split)
     (define-key map (kbd "C-c n i") #'valsi-terminal-agent-input)
     (define-key map (kbd "C-c n e") #'valsi-terminal-agent-escape)
@@ -333,6 +345,8 @@ Deliberately small: the CLI owns every printable key."
    ["Agents"
     ("A" "all agents" valsi-agents)
     ("!" "next needing attention" valsi-agents-next-attention)
+    ("j" "find any agent" valsi-agents-jump)
+    ("b" "back to previous layout" valsi-agents-back)
     ("N" "new agent" valsi-agent-new)
     ("S" "switch agent" valsi-agent-switch)
     ("o" "open alongside" valsi-agents-split)
@@ -418,6 +432,13 @@ before the CLI takes over.  Never queue a delayed send or retry a paste."
       (switch-to-buffer buffer))
     (when (and valsi-terminal-agent-auto-input (derived-mode-p 'eat-mode))
       (valsi-terminal-agent-input)))
+  ;; A visit acknowledges only a completed turn.  Opening a question
+  ;; never answers it, grants permission or changes a task.
+  (when (and (eq (valsi-terminal-agent-instance-status instance) 'done)
+             (not (valsi-terminal-agent-instance-seen instance)))
+    (setf (valsi-terminal-agent-instance-seen instance) t)
+    (run-hooks 'valsi-terminal-agent-change-hook))
+  (run-hook-with-args 'valsi-terminal-agent-focus-hook instance)
   instance)
 
 (defun valsi-terminal-agent--receive-status (instance &rest args)
@@ -481,7 +502,10 @@ instance's display, never trigger actions or insert arbitrary text."
                                                  instance))
                           eat-message-handler-alist)))
       (setq-local header-line-format
-                  `(" Valsi AGENT · "
+                  `("" (:eval (or (and (fboundp 'valsi-agents-header-indicator)
+                                      (valsi-agents-header-indicator))
+                                 " Valsi "))
+                    "AGENT · "
                     ,(string-replace "%" "%%" name)
                     " · "
                     ,(symbol-name backend)

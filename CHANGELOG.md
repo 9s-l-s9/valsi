@@ -9,16 +9,18 @@ grammar activates.
 
 ### Added
 
+- The `valsi-agents` panel groups terminals by project, warns about shared
+  directories and offers clickable rows, a pending filter and tiled terminals.
+  Jump to any agent with `C-c n j`, visit pending questions with `C-c n !`
+  and restore the previous layout with `C-c n b`. The interactive Pi extension
+  reports status through Eat and can request clarification with `valsi_ask`.
+
 - Local discussions on text, Org, Markdown, code, PDF Tools, DocView and
   images. Select text or mark areas with the mouse. The shared side panel
   supports editing individual replies, resolving threads, playing voice
   notes and handing text to an agent. The `valsi-comments-mode` minor mode
   works independently of grammars.
 
-- `valsi-agents` groups terminals by project, warns about shared directories
-  and lets users open agents alongside each other. `C-c n !` visits agents
-  waiting for input or review. Pi sends lifecycle updates through Eat
-  and can request clarification with `valsi_ask`.
 - Plan handoffs label the receiving agent with the task reference.
 
 - Optional `make coverage` reports execution points and missed lines using

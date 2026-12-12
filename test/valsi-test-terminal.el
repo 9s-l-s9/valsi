@@ -15,6 +15,7 @@
   `(let* ((root (file-name-as-directory
                  (file-truename (make-temp-file "valsi-agent-test-" t))))
           (default-directory root)
+          (visits (frame-parameter nil 'valsi-agent-visits))
           (before (buffer-list))
           (valsi-project-root nil)
           (valsi-project-file nil)
@@ -33,7 +34,9 @@
                       (let ((buffer (generate-new-buffer name)))
                         (make-pipe-process :name name :buffer buffer :noquery t)
                         buffer))))
+           (set-frame-parameter nil 'valsi-agent-visits nil)
            ,@body)
+       (set-frame-parameter nil 'valsi-agent-visits visits)
        (dolist (buffer (seq-difference (buffer-list) before))
          (when (buffer-live-p buffer)
            (when-let* ((process (get-buffer-process buffer)))

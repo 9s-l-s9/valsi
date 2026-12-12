@@ -32,6 +32,10 @@ The terminal layer owns focus, paste readiness and structured lifecycle
 messages. The UI shows shared working directories. Further collision checks
 and explicit worktree creation are described in `design/multi-agent.md`.
 
+ADR 0013 adds the pending agent list, seen state and frame-local navigation
+history. Pi's interactive question tool uses Pi's own dialog. The only
+additional Eat event is the fixed label `blocked`.
+
 ADR 0011 keeps local review threads independent of grammar detection.
 `valsi-comment-store` owns text anchors and local JSON documents.
 `valsi-comments` owns source overlays and the panel. The optional
