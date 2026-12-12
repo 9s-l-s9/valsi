@@ -221,12 +221,17 @@ node, then apply.  With no changes, reports so and does nothing."
   "Redraw the review buffer from `valsi-plan-review--changes'."
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert "[t] toggle  [a] accept-all  [r] reject-all  "
-            "[RET] apply  [q] quit\n\n")
+    (insert (propertize (replace-regexp-in-string
+                         "[[:cntrl:]]+" " "
+                         (or (buffer-name valsi-plan-review--target) "Plan"))
+                        'face 'valsi-section-face) "\n\n")
     (dolist (row valsi-plan-review--changes)
       (insert "  " (propertize (if (cdr row) "[x]" "[ ]")
                                'face (if (cdr row) 'valsi-section-face 'valsi-state-face))
               " " (valsi-plan-review--kind-label (car row)) "\n"))
+    (valsi-view-insert-legend
+     '("t" "toggle" "a" "accept all" "r" "reject all")
+     '("RET" "apply" "H" "keys" "q" "quit"))
     (goto-char (point-min))
     (forward-line 2)))
 

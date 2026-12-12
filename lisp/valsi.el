@@ -439,8 +439,10 @@ See `valsi-enter-browse-hook'.")
        (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'valsi-section-face)))
    (let ((editing (eq valsi--interaction-state 'insert)))
      (concat (propertize (if editing "· INSERT" "· BROWSE") 'face 'valsi-section-face)
-             (propertize (if editing " · ESC browse · M-n menu" " · i edit · SPC menu")
-                         'face 'valsi-state-face)))))
+             (when valsi-show-key-hints
+               (propertize (if editing " · ESC browse · M-n menu · C-c n h keys"
+                             " · i edit · SPC menu · H keys")
+                           'face 'valsi-state-face))))))
 
 ;;;; Minor mode
 
@@ -619,6 +621,8 @@ structure shallowly."
              'face 'valsi-section-face))
     (valsi-view-insert-outline
      (with-current-buffer source (valsi-tree)) source 3)
+    (valsi-view-insert-legend
+     '("n/p" "move" "RET" "visit" "H" "keys" "q" "back"))
     (goto-char (point-min))))
 
 (defun valsi-outline ()

@@ -88,7 +88,12 @@ While editing, commenting in a source file or typing in an agent terminal,
 use `C-c n h`. Select a row with `n` or `p` and press `RET`, or click it,
 to read the command documentation. `H` or `q` closes the key list.
 
-Valsi keeps actions, key hints and warnings visible. For extra details
+Press `L` in the key list or run `M-x valsi-toggle-key-hints` to hide or
+restore the short legends and header hints across open views. To start
+without them, set `(setq valsi-show-key-hints nil)`. The optional command
+rail has its own setting, `valsi-app-auto-command-rail`.
+
+Actions and warnings stay visible. For extra details
 such as comment timestamps, image coordinates, release dates and project
 statistics, set `(setq valsi-show-metadata t)` and reopen the view.
 This only affects display. Saved comments retain their timestamps.

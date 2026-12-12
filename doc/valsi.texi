@@ -153,10 +153,17 @@ so that a binding shadowed by another mode is omitted.  Move with @kbd{n}
 and @kbd{p}.  Click or press @kbd{RET} to read a command's documentation.
 Press @kbd{q} or @kbd{H} to return.
 
+Press @kbd{L} in the list or use @kbd{M-x valsi-toggle-key-hints}
+to toggle short legends and header hints across open views.  Customize
+@code{valsi-show-key-hints} to save this preference.  The separate
+@code{valsi-app-auto-command-rail} option controls the command rail.
+Use @kbd{M-x customize-group RET valsi-faces} to adjust the appearance
+of headings, actions, keys and attention markers.
+
 By default Valsi hides comment timestamps, image coordinates, release
 dates in tables and secondary counts.  Set @code{valsi-show-metadata}
 to @code{t} and reopen the view to include these details.  Navigation,
-actions, key hints and warnings remain available in either setting.
+actions and warnings remain available in either setting.
 
 @node Artifacts and grammars
 @chapter Artifacts and grammars

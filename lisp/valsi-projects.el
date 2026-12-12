@@ -454,7 +454,10 @@ A project with a running agent must be stopped explicitly before removal."
      ((null roots) (insert "No working projects yet.  + adds an Emacs project.\n\n"))
      ((null visible) (insert "No matching projects.  / clears the filter.\n\n"))
      (t (mapc #'valsi-projects--insert-project visible)))
-    (insert (propertize "RET resume/open · TAB fold · c hub · a agent\n+ add · - remove · w switch · g refresh · / filter · ? commands · q back\n" 'face 'valsi-state-face))))
+    (valsi-view-insert-legend
+     '("RET" "open" "TAB" "fold" "c" "hub" "a" "agent")
+     '("+" "add" "-" "remove" "w" "switch" "g" "refresh")
+     '("/" "filter" "?" "commands" "H" "keys" "q" "back"))))
 
 (defun valsi-projects--render ()
   "Redraw project rows without changing selection or window position."

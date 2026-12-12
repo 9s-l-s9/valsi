@@ -196,6 +196,72 @@ Keep table column headers, document fonts and terminal metrics intact."
                 (concat (valsi-view-title) "  "
                         (propertize title 'face 'valsi-section-face)))))
 
+;;;; Short legends
+
+(defvar-local valsi-view--legend nil
+  "Key and label pairs grouped by row at the end of this panel.")
+
+(defun valsi-view--draw-legend ()
+  "Append this panel's short legend, with a link to the full reference."
+  (let ((start (point)))
+    (insert "\n")
+    (dolist (row valsi-view--legend)
+      (insert " ")
+      (cl-loop for (key label . rest) on row by #'cddr do
+               (let ((column (current-column)) (beg (point)))
+                 (insert key " " label)
+                 (when (equal key "H")
+                   (make-text-button beg (point) 'follow-link t
+                                     'help-echo "Show all keys"
+                                     'action (lambda (_) (valsi-help))))
+                 (put-text-property beg (+ beg (length key)) 'face 'valsi-key-face)
+                 (put-text-property (+ beg (length key)) (point) 'face 'valsi-state-face)
+                 (when rest
+                   (insert (make-string (max 2 (- (+ column 14) (current-column))) ?\s)))))
+      (insert "\n"))
+    (put-text-property start (point) 'valsi-legend t)))
+
+(defun valsi-view--set-key-hints (symbol enabled)
+  "Set SYMBOL to ENABLED and update only the footers of open panels."
+  (set-default symbol enabled)
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when valsi-view--legend
+        (save-excursion
+          (save-restriction
+            (widen)
+            (let ((inhibit-read-only t)
+                  (present (and (> (point-max) (point-min))
+                                (get-text-property (1- (point-max)) 'valsi-legend))))
+              (goto-char (point-max))
+              (cond
+               ((and enabled (not present)) (valsi-view--draw-legend))
+               ((and present (not enabled))
+                (delete-region (or (previous-single-property-change (point) 'valsi-legend)
+                                   (point-min))
+                               (point))))
+              (set-buffer-modified-p nil)))))))
+  (force-mode-line-update t))
+
+(defcustom valsi-show-key-hints t
+  "Display short key legends in panels and hints in Valsi headers.
+Use Customize or `valsi-toggle-key-hints' to update open panels too.
+The optional command rail has its own setting, `valsi-app-auto-command-rail'."
+  :type 'boolean
+  :set #'valsi-view--set-key-hints
+  :group 'valsi)
+
+(defun valsi-toggle-key-hints ()
+  "Show or hide short key hints without changing the active bindings."
+  (interactive)
+  (valsi-view--set-key-hints 'valsi-show-key-hints (not valsi-show-key-hints))
+  (message "Valsi key hints %s" (if valsi-show-key-hints "on" "off")))
+
+(defun valsi-view-insert-legend (&rest rows)
+  "Finish a panel with ROWS of alternating keys and labels."
+  (setq valsi-view--legend rows)
+  (when valsi-show-key-hints (valsi-view--draw-legend)))
+
 ;;;; Contextual key reference
 
 (defvar-local valsi-view-help-source nil
@@ -268,6 +334,7 @@ to account for modal editors, local overrides and remappings."
 (defvar valsi-keys-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "H") #'quit-window)
+    (define-key map (kbd "L") #'valsi-toggle-key-hints)
     (define-key map (kbd "q") #'quit-window)
     (define-key map (kbd "n") #'forward-button)
     (define-key map (kbd "p") #'backward-button)
@@ -293,7 +360,10 @@ to account for modal editors, local overrides and remappings."
         (valsi-keys-mode)
         (let ((inhibit-read-only t))
           (erase-buffer)
-          (insert (propertize "  RET details   H or q back\n\n" 'face 'valsi-state-face))
+          (insert (propertize "  RET details   " 'face 'valsi-state-face))
+          (insert-text-button "L legend" 'follow-link t
+                              'action (lambda (_) (valsi-toggle-key-hints)))
+          (insert (propertize "   q back\n\n" 'face 'valsi-state-face))
           (let ((groups (seq-group-by (lambda (pair)
                                         (string-prefix-p "C-c n " (car pair)))
                                       bindings)))

@@ -239,10 +239,12 @@ Include full area coordinates when DETAILED is non-nil."
     (setq valsi-comments--rows (nreverse valsi-comments--rows))
     (unless valsi-comments--rows
       (insert "No open comments.\nUse C-c n ; in the source.\n\n"))
-    (insert (propertize (concat "n/p move   RET visit   e edit\n"
-                                "r reply   d resolve   a open/all\n"
-                                "D delete   g refresh   q close\n")
-                        'face 'valsi-state-face))
+    (valsi-view-insert-legend
+     '("n/p" "move" "RET" "visit")
+     '("e" "edit" "r" "reply")
+     '("d" "resolve" "a" "open/all")
+     '("D" "delete" "g" "refresh")
+     '("H" "keys" "q" "close"))
     (valsi-comments--goto (if (memq id valsi-comments--rows) id
                             (car valsi-comments--rows)))
     (dolist (window (get-buffer-window-list (current-buffer) 'nomini))

@@ -536,7 +536,9 @@ instance's display, never trigger actions or insert arbitrary text."
                     " · "
                     ;; Strings in mode-line constructs expand %-sequences.
                     ,(string-replace "%" "%%" project-name)
-                    ,(propertize " · M-n menu " 'face 'valsi-state-face)))
+                    (:eval (when valsi-show-key-hints
+                             (propertize " · M-n menu · C-c n h keys "
+                                         'face 'valsi-state-face)))))
       (valsi-terminal-agent-mode 1)
       (add-hook 'kill-buffer-hook #'valsi-terminal-agent--changed nil t))
     (puthash (valsi-terminal-agent--key root name)

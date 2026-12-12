@@ -1016,10 +1016,9 @@ LAYOUT selects the narrow or wide row format."
      (valsi-app--row "project:buffers" "  b  buffers       T  tree")
      (valsi-app--row "project:agent" "  a  start agent    @  hand off"))
    nil nil)
-  (insert "\n"
-          (propertize
-           "P projects · w switch · TAB fold · RET open · g refresh · ? commands · q quit\n"
-           'face 'valsi-state-face)))
+  (valsi-view-insert-legend
+   '("RET" "open" "TAB" "fold" "P" "projects" "w" "switch")
+   '("g" "refresh" "?" "commands" "H" "keys" "q" "quit")))
 
 (defun valsi-app--render-contents ()
   "Insert the current Valsi hub or sidebar contents."
@@ -1043,8 +1042,10 @@ LAYOUT selects the narrow or wide row format."
     (if valsi-app--compact
         (progn
           (valsi-app--insert-context layout)
-          (insert "\n" (propertize "s hide · c hub · P projects · w switch · ? commands\n"
-                                   'face 'valsi-state-face)))
+          (valsi-view-insert-legend
+           '("s" "hide" "c" "hub")
+           '("P" "projects" "w" "switch")
+           '("?" "commands" "H" "keys")))
       (valsi-app--insert-overview-section groups layout)
       (when attention
         (insert "\n")
@@ -1383,9 +1384,9 @@ shadows Valsi's minor-mode maps makes the shadowed hint disappear instead of
 lying about the key."
   (when (with-current-buffer source
           (eq (key-binding (kbd key)) command))
-    (format "%-4s %s\n"
-            (if (equal key "<escape>") "ESC" key)
-            label)))
+    (concat (propertize (format "%-4s" (if (equal key "<escape>") "ESC" key))
+                        'face 'valsi-key-face)
+            " " (propertize label 'face 'valsi-state-face) "\n")))
 
 (defun valsi-app--rail-render-hints (source hints)
   "Insert the HINTS lines that hold in SOURCE, separating groups.

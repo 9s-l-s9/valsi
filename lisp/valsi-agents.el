@@ -240,8 +240,12 @@ Use it in place of the Valsi label in a header line."
       (insert-text-button "Remote" 'follow-link t
                           'action (lambda (_) (call-interactively #'valsi-agents-add-remote)))
       (insert "\n"))
-    (insert (propertize "\n [ ] project   n/p move\n RET open      TAB fold\n N new         v tile\n ! next        f filter\n ? keys        q close\n"
-                        'face 'valsi-state-face))
+    (valsi-view-insert-legend
+     '("[ ]" "project" "n/p" "move")
+     '("RET" "open" "TAB" "fold")
+     '("N" "new" "v" "tile")
+     '("!" "next" "f" "filter")
+     '("H" "keys" "q" "close"))
     (if target
         (valsi-agents--goto 'valsi-agent target)
       (if roots

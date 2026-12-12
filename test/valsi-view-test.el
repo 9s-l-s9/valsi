@@ -57,6 +57,28 @@
     (should (eq (key-binding (kbd "H")) #'self-insert-command))
     (should (eq (key-binding (kbd "C-c n h")) #'valsi-help))))
 
+(ert-deftest valsi-view-legends-can-change-without-rebuilding-panels ()
+  "Toggle only the footer, leaving the selected row and its action intact."
+  (let ((valsi-show-key-hints t))
+    (with-temp-buffer
+      (valsi-agents-mode)
+      (let ((inhibit-read-only t))
+        (insert (propertize "H keys\n" 'valsi-agent 'session))
+        (valsi-view-insert-legend '("H" "keys" "q" "close"))
+        (goto-char 3)
+        (set-buffer-modified-p nil))
+      (let ((before (buffer-string)))
+        (valsi-toggle-key-hints)
+        (should-not valsi-show-key-hints)
+        (should (equal "H keys\n" (buffer-string)))
+        (should (eq (key-binding (kbd "H")) #'valsi-help))
+        (valsi-toggle-key-hints)
+        (should (= (point) 3))
+        (should (eq (get-text-property (point) 'valsi-agent) 'session))
+        (should (equal before (buffer-string)))
+        (should-not (buffer-modified-p))
+        (should (button-at (1+ (search-forward "\n\n"))))))))
+
 (ert-deftest valsi-view-help-opens-documentation-from-the-selected-row ()
   "Expose documentation without running a command on behalf of the user."
   (save-window-excursion
@@ -68,6 +90,7 @@
               (valsi-help)
               (should (derived-mode-p 'valsi-keys-mode))
               (should (eq (key-binding (kbd "H")) #'quit-window))
+              (should (eq (key-binding (kbd "L")) #'valsi-toggle-key-hints))
               (goto-char (point-min))
               (re-search-forward "^  D +comment delete")
               (beginning-of-line)

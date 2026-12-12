@@ -69,6 +69,10 @@ grammar activates.
 
 ### Changed
 
+- Valsi panels use a common header, quieter labels and a distinct
+  attention color on light and dark backgrounds. Press `L` in the
+  key list to toggle the short legends and header hints.
+
 - Valsi hides timestamps and secondary details by default. Comments keep
   their edit buttons beside the text. Narrow comment and agent panels wrap
   long lines. Enable `valsi-show-metadata` for the extra details.
