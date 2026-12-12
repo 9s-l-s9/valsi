@@ -35,6 +35,64 @@
     (valsi-plan-move-task-down)
     (should (equal "- [ ] b\n- [ ] a" (buffer-string)))))
 
+(ert-deftest valsi-plan-commands-test-move-checks-both-subtrees ()
+  "Moving either sibling must respect dependencies crossing the subtrees."
+  (dolist (later '("- [ ] T002 b (depends on T001.1)\n"
+                   "- [ ] T002 b\n  - [ ] T002.1 c (depends on T001)\n"
+                   "- [ ] T002 b\n  - [ ] T002.1 c\n    - [ ] T002.1.1 d (depends on T001.1)\n"))
+    (let ((text (concat "- [ ] T001 a\n  - [ ] T001.1 a child\n" later)))
+      (with-temp-buffer
+        (insert text)
+        (goto-char (point-min))
+        (should-error (valsi-plan-move-task-down) :type 'user-error)
+        (should (equal text (buffer-string)))
+        (forward-line 2)
+        (should-error (valsi-plan-move-task-up) :type 'user-error)
+        (should (equal text (buffer-string)))))))
+
+(ert-deftest valsi-plan-commands-test-move-keeps-point-on-task ()
+  "Moving past a longer sibling keeps point on the task being moved."
+  (dolist (ending '("" "\n"))
+    (with-temp-buffer
+      (let ((text (concat "- [ ] T001 A\n- [ ] T002 A longer description" ending)))
+        (insert text)
+        (goto-char (point-min))
+        (valsi-plan-move-task-down)
+        (should (looking-at-p (regexp-quote "- [ ] T001 A")))
+        (valsi-plan-move-task-up)
+        (should (= (point-min) (point)))
+        (should (equal text (buffer-string)))))))
+
+(ert-deftest valsi-plan-commands-test-move-keeps-internal-dependencies ()
+  "Internal dependencies and edges to a shared prerequisite allow a swap."
+  (let ((first "- [ ] T001 a\n  - [ ] T001.1 child (depends on T001)\n")
+        (second "- [ ] T002 b\n  - [ ] T002.1 child (depends on T000)\n"))
+    (with-temp-buffer
+      (insert "- [ ] T000 setup\n" first second)
+      (goto-char (point-min))
+      (forward-line)
+      (narrow-to-region (point) (point-max))
+      (valsi-plan-move-task-down)
+      (should (equal (concat second first) (buffer-string)))
+      (goto-char (point-min))
+      (forward-line 2)
+      (valsi-plan-move-task-up)
+      (should (equal (concat first second) (buffer-string))))))
+
+(ert-deftest valsi-plan-commands-test-move-refuses-partial-subtree ()
+  "A hidden child must stay attached when moving either sibling."
+  (with-temp-buffer
+    (let ((text "- [ ] T001 a\n- [ ] T002 b\n  - [ ] T002.1 child\n"))
+      (insert text)
+      (goto-char (point-min))
+      (narrow-to-region (point) (line-beginning-position 3))
+      (should-error (valsi-plan-move-task-down) :type 'user-error)
+      (forward-line)
+      (should-error (valsi-plan-move-task-up) :type 'user-error)
+      (should (buffer-narrowed-p))
+      (widen)
+      (should (equal text (buffer-string))))))
+
 (ert-deftest valsi-plan-commands-test-demote-keeps-tags ()
   "Demote keeps leading tags and strips dotted and `)' ids (#13)."
   (dolist (case '(("- [ ] [P] T005 foo\n" . "- [P] foo\n")

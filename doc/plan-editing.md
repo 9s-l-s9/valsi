@@ -27,7 +27,7 @@ structure supports them.
 | `valsi-plan-split-task` | Split the task at point in two — text after point becomes a new numbered task below. |
 | `valsi-plan-promote-step` | Turn a plain step bullet (`- text`) into a full task with a new dialect id. |
 | `valsi-plan-demote-task` | Turn a task into a plain step bullet, dropping the checkbox and id. |
-| `valsi-plan-move-task-up` / `-down` | Move a task **and its whole subtree** past its sibling. Refuses a move that would put a task on the wrong side of a dependency (the dep-order guard). |
+| `valsi-plan-move-task-up` / `-down` | Swap two sibling tasks with their subtrees. Both subtrees must fit within the current buffer restriction. Valsi checks dependencies between all tasks in the two subtrees, including descendants. |
 
 ### Renumbering
 

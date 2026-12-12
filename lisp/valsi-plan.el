@@ -833,9 +833,23 @@ Group 1 holds the tags preceding the id, which are kept.")
       (insert (format "%s- %s" indent rest))))
   (message "Demoted task -> step"))
 
-(defun valsi-plan--move (dir)
-  "Move the task subtree at point past its DIR sibling (`up' or `down').
-Refuses a move that would place a task on the wrong side of a dependency."
+(defun valsi-plan--check-swap (earlier later)
+  "Refuse a swap if a task in LATER depends on one in EARLIER.
+Both arguments are roots of task subtrees in document order."
+  (let ((ids (make-hash-table :test #'equal)))
+    (dolist (task (valsi-node-of-type earlier 'task))
+      (when-let* ((id (valsi-node-prop task :id)))
+        (puthash id t ids)))
+    (dolist (task (valsi-node-of-type later 'task))
+      (dolist (dep (valsi-node-prop task :deps))
+        (when (gethash dep ids)
+          (user-error "Refusing: %s depends on %s (must stay below it)"
+                      (or (valsi-node-prop task :id) (valsi-node-prop task :desc))
+                      dep))))))
+
+(defun valsi-plan--move-regions (dir)
+  "Return (TASK TASK-REGION SIBLING-REGION) for a move in direction DIR.
+Check the dependency order of both subtrees before any edits."
   (let* ((root (valsi-plan--buffer-tree))
          (tasks (valsi-node-of-type root 'task))
          (task (valsi-plan--task-at-line tasks)))
@@ -849,38 +863,41 @@ Refuses a move that would place a task on the wrong side of a dependency."
                              (and (> idx 0) (nth (1- idx) siblings))
                            (nth (1+ idx) siblings)))))
       (unless sib (user-error "No sibling task to move %s" dir))
-      ;; dep-order guard
-      (let ((tid (valsi-node-prop task :id))
-            (sid (valsi-node-prop sib :id)))
-        (cond
-         ((and (eq dir 'up) sid (member sid (valsi-node-prop task :deps)))
-          (user-error "Refusing: %s depends on %s (must stay below it)" tid sid))
-         ((and (eq dir 'down) tid (member tid (valsi-node-prop sib :deps)))
-          (user-error "Refusing: %s depends on %s (must stay below it)" sid tid))))
-      (let* ((tr (valsi-plan--task-region task))
-             (sr (valsi-plan--task-region sib))
-             (task-text (buffer-substring (car tr) (cdr tr))))
-        (atomic-change-group
-          (if (eq dir 'up)
+      (if (eq dir 'up)
+          (valsi-plan--check-swap sib task)
+        (valsi-plan--check-swap task sib))
+      (list task (valsi-plan--task-region task) (valsi-plan--task-region sib)))))
+
+(defun valsi-plan--move (dir)
+  "Move the task subtree at point past its DIR sibling (`up' or `down').
+Both subtrees must fit within the current restriction."
+  (pcase-let ((`(,task ,tr ,sr)
+               (save-restriction
+                 (widen)
+                 (valsi-plan--move-regions dir))))
+    (unless (and (<= (point-min) (car tr) (cdr tr) (point-max))
+                 (<= (point-min) (car sr) (cdr sr) (point-max)))
+      (user-error "Widen the buffer to include both task subtrees"))
+    (let ((task-text (buffer-substring (car tr) (cdr tr))))
+      (atomic-change-group
+        (if (eq dir 'up)
+            (progn
+              ;; Carry the preceding newline when moving a last line
+              ;; without its own terminator.
               (if (string-suffix-p "\n" task-text)
-                  (progn (delete-region (car tr) (cdr tr))
-                         (goto-char (car sr))
-                         (insert task-text))
-                ;; Last line without a final newline: take the preceding
-                ;; newline along so the swapped lines stay separate.
+                  (delete-region (car tr) (cdr tr))
                 (delete-region (1- (car tr)) (cdr tr))
-                (goto-char (car sr))
-                (insert task-text "\n"))
-            ;; down: insert after the sibling, then delete the original.
-            (goto-char (cdr sr))
-            (save-excursion
-              (if (eq (char-before) ?\n)
-                  (insert task-text)
-                (insert "\n" (string-remove-suffix "\n" task-text))))
-            (delete-region (car tr) (cdr tr))))
-        (goto-char (car sr))
-        (beginning-of-line))
-      (message "Moved %s %s" (or (valsi-node-prop task :id) "task") dir))))
+                (setq task-text (concat task-text "\n")))
+              (goto-char (car sr))
+              (save-excursion (insert task-text)))
+          ;; Keep point at the new start as deletion shifts it backwards.
+          (goto-char (cdr sr))
+          (unless (eq (char-before) ?\n)
+            (insert "\n")
+            (setq task-text (string-remove-suffix "\n" task-text)))
+          (save-excursion (insert task-text))
+          (delete-region (car tr) (cdr tr)))))
+    (message "Moved %s %s" (or (valsi-node-prop task :id) "task") dir)))
 
 (defun valsi-plan-move-task-up ()
   "Move the task at point above its previous sibling (dep-order guarded)."
