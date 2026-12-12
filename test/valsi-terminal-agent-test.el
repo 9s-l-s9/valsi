@@ -138,8 +138,28 @@
       (with-current-buffer (valsi-terminal-agent-instance-buffer instance)
         ;; `format-mode-line' renders nothing in batch mode, so check the
         ;; construct: the label appears only with its % doubled.
-        (should (member (string-replace "%" "%%" label) header-line-format))
-        (should-not (member label header-line-format))))))
+        (should (equal "p%%b" valsi-terminal-agent--short-label))
+        (should (equal (string-replace "%" "%%" label)
+                       (cadr (assq 'valsi-show-metadata header-line-format))))))))
+
+(ert-deftest valsi-terminal-agent-header-tracks-project-name-collisions ()
+  "A newly added checkout must also disambiguate existing terminals."
+  (valsi-terminal-agent-test--with-root
+    (let* ((valsi-project-change-hook '(valsi-terminal-agent--refresh-labels))
+           (first (expand-file-name "one/code/" root))
+           (second (expand-file-name "two/code/" root))
+           (_ (make-directory first t))
+           (_ (make-directory second t))
+           (default-directory first)
+           (agent (save-window-excursion (valsi-agent "primary" 'pi))))
+      (with-current-buffer (valsi-terminal-agent-instance-buffer agent)
+        (should (equal valsi-terminal-agent--short-label "code"))
+        (should (equal (get-text-property 0 'help-echo valsi-terminal-agent--short-label)
+                       first))
+        (valsi-project-register second)
+        (should (equal valsi-terminal-agent--short-label "one/code"))
+        (valsi-project-forget second)
+        (should (equal valsi-terminal-agent--short-label "code"))))))
 
 (ert-deftest valsi-terminal-agent-test-stop-reads-named-agent ()
   "Interactive stop targets the chosen named agent, stopped or live (#39)."

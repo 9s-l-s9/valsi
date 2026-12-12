@@ -84,34 +84,6 @@ Use it in place of the Valsi label in a header line."
   (or (get-text-property (line-beginning-position) 'valsi-root)
       valsi-agents--origin (car valsi-agents--projects)))
 
-(defun valsi-agents--label (root roots)
-  "Shorten ROOT when its name is unambiguous among ROOTS."
-  (let* ((host (file-remote-p root 'host))
-         (name (valsi-terminal-agent--project-name root))
-         (others (seq-filter (lambda (other)
-                               (and (not (equal root other))
-                                    (equal name (valsi-terminal-agent--project-name other))
-                                    (equal host (file-remote-p other 'host))))
-                             roots))
-         (path (directory-file-name root)))
-    ;; Reveal only the parents needed to distinguish local checkouts.
-    ;; Remote aliases can also differ in user, port or method.
-    (when (and others (not host) (not valsi-show-metadata))
-      (let ((parent (file-name-directory path)))
-        (while (and parent (not (equal parent (directory-file-name parent)))
-                    (seq-some (lambda (other) (string-suffix-p (concat "/" name "/") other))
-                              others))
-          (setq name (concat (file-name-nondirectory (directory-file-name parent)) "/" name)
-                parent (file-name-directory (directory-file-name parent))))
-        (when (and parent (equal parent (directory-file-name parent))) (setq name path))))
-    (propertize
-     (cond
-      ((or valsi-show-metadata (string-empty-p name) (and host others))
-       (valsi-project-label root))
-      (host (concat host "/" name))
-      (t name))
-     'help-echo root 'face 'valsi-section-face)))
-
 (defun valsi-agents--insert (agent &optional project)
   "Insert a clickable row for AGENT and optionally include PROJECT."
   (let* ((start (point))
@@ -163,7 +135,7 @@ Use it in place of the Valsi label in a header line."
                             'help-echo "Show or hide sessions"
                             'action (lambda (_) (valsi-agents-toggle-project root)))
       (insert "  "))
-    (insert-text-button (valsi-agents--label root roots)
+    (insert-text-button (valsi-terminal-agent-project-label root roots)
                         'face 'valsi-section-face 'follow-link t
                         'help-echo (concat "Resume " root)
                         'action (lambda (_) (valsi-agents-resume-project root)))
@@ -214,7 +186,8 @@ Use it in place of the Valsi label in a header line."
       (unless pending (insert "Nothing waiting.\n"))
       (dolist (agent pending)
         (valsi-agents--insert
-         agent (valsi-agents--label (valsi-terminal-agent-instance-root agent) roots)))
+         agent (valsi-terminal-agent-project-label
+                (valsi-terminal-agent-instance-root agent) roots)))
       (setq target (if (memq selected pending) selected (car pending))))
      ((or valsi-show-metadata (> running 0) (> attention 0))
       (insert (propertize (format " Running %d" running) 'face 'valsi-state-face))

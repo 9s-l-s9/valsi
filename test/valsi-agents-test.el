@@ -132,11 +132,11 @@
 (ert-deftest valsi-agents-project-labels-disambiguate ()
   "Prefer short names except for roots with the same basename."
   (let ((roots '("/a/code/" "/b/code/" "/a/notes/")))
-    (should (equal "notes" (valsi-agents--label (nth 2 roots) roots)))
-    (should (equal "/a/code" (valsi-agents--label (car roots) roots)))
-    (should (equal "/b/code" (valsi-agents--label (cadr roots) roots)))
+    (should (equal "notes" (valsi-terminal-agent-project-label (nth 2 roots) roots)))
+    (should (equal "/a/code" (valsi-terminal-agent-project-label (car roots) roots)))
+    (should (equal "/b/code" (valsi-terminal-agent-project-label (cadr roots) roots)))
     (let ((valsi-show-metadata t))
-      (should (equal "/a/notes" (valsi-agents--label (nth 2 roots) roots))))))
+      (should (equal "/a/notes" (valsi-terminal-agent-project-label (nth 2 roots) roots))))))
 
 (ert-deftest valsi-agents-global-navigation-and-back ()
   "From plain text, answer a request and restore the original point and split."

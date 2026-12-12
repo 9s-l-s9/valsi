@@ -198,10 +198,10 @@ to start a session there. Work on another repository while it runs.
 Click a project name to resume its windows or a session name to jump
 straight to its terminal. The same session name can be used in each project.
 
-The list includes idle projects and shows just enough of each local path
-to distinguish identical names. Hover for the full path or the session's
-backend. Folded groups retain their pending count. Opening the list does
-not scan every repository.
+The list includes idle projects. Both the workspace and terminal headers
+show just enough of each local path to distinguish identical names. Hover
+over the project name for the full path. Folded groups retain their
+pending count. Opening the list does not scan every repository.
 
 **Answer a question while editing.** Press `C-c n !` or click the
 `Valsi !` count. Answer in the agent's terminal and use `C-c n b` to

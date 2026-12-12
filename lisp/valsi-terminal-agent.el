@@ -185,6 +185,58 @@ This client-side reporting boundary is outside AAP."
   "Return display name for project ROOT."
   (file-name-nondirectory (directory-file-name root)))
 
+(defun valsi-terminal-agent-project-label (root roots)
+  "Shorten ROOT when its name is unambiguous among ROOTS."
+  (let* ((host (file-remote-p root 'host))
+         (name (valsi-terminal-agent--project-name root))
+         (others (seq-filter (lambda (other)
+                               (and (not (equal root other))
+                                    (equal name (valsi-terminal-agent--project-name other))
+                                    (equal host (file-remote-p other 'host))))
+                             roots))
+         (path (directory-file-name root)))
+    ;; Reveal only the parents needed to distinguish local checkouts.
+    ;; Remote aliases can also differ in user, port or method.
+    (when (and others (not host) (not valsi-show-metadata))
+      (let ((parent (file-name-directory path)))
+        (while (and parent (not (equal parent (directory-file-name parent)))
+                    (seq-some (lambda (other) (string-suffix-p (concat "/" name "/") other))
+                              others))
+          (setq name (concat (file-name-nondirectory (directory-file-name parent)) "/" name)
+                parent (file-name-directory (directory-file-name parent))))
+        (when (and parent (equal parent (directory-file-name parent))) (setq name path))))
+    (propertize
+     (cond
+      ((or valsi-show-metadata (string-empty-p name) (and host others))
+       (valsi-project-label root))
+      (host (concat host "/" name))
+      (t name))
+     'help-echo root 'face 'valsi-section-face)))
+
+(defvar-local valsi-terminal-agent--short-label nil
+  "Escaped short project label, computed outside redisplay.")
+
+(defun valsi-terminal-agent--header-label (root roots)
+  "Return a compact header for ROOT among ROOTS with a full path tooltip."
+  (let ((valsi-show-metadata nil))
+    (propertize (string-replace "%" "%%" (valsi-terminal-agent-project-label root roots))
+                'help-echo root)))
+
+(defun valsi-terminal-agent--refresh-labels ()
+  "Refresh existing terminal headers after adding or removing a project."
+  (when-let* ((agents (valsi-terminal-agent-list)))
+    (let ((roots (valsi-project-roots)))
+      (dolist (instance agents)
+        (let ((buffer (valsi-terminal-agent-instance-buffer instance)))
+          (when (buffer-live-p buffer)
+            (with-current-buffer buffer
+              (setq valsi-terminal-agent--short-label
+                    (valsi-terminal-agent--header-label
+                     (valsi-terminal-agent-instance-root instance) roots))
+              (force-mode-line-update))))))))
+
+(add-hook 'valsi-project-change-hook #'valsi-terminal-agent--refresh-labels)
+
 (defun valsi-terminal-agent--key (root name)
   "Return registry key for ROOT and agent NAME.
 Resolve local aliases.  Remote roots have already been resolved on launch.
@@ -525,6 +577,8 @@ instance's display, never trigger actions or insert arbitrary text."
                                 (apply-partially #'valsi-terminal-agent--receive-status
                                                  instance))
                           eat-message-handler-alist)))
+      (setq valsi-terminal-agent--short-label
+            (valsi-terminal-agent--header-label root (valsi-project-roots)))
       (setq-local header-line-format
                   `("" (:eval (or (and (fboundp 'valsi-agents-header-indicator)
                                       (valsi-agents-header-indicator))
@@ -535,7 +589,8 @@ instance's display, never trigger actions or insert arbitrary text."
                     ,(symbol-name backend)
                     " · "
                     ;; Strings in mode-line constructs expand %-sequences.
-                    ,(string-replace "%" "%%" project-name)
+                    (valsi-show-metadata ,(string-replace "%" "%%" project-name)
+                                         (:eval valsi-terminal-agent--short-label))
                     (:eval (when valsi-show-key-hints
                              (propertize " · M-n menu · C-c n h keys "
                                          'face 'valsi-state-face)))))
