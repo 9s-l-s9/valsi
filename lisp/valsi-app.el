@@ -577,6 +577,26 @@ snapshot replaces `valsi-app--entries'."
     (when (cdr valsi-app--entry-index)
       (gethash (expand-file-name file) (cdr valsi-app--entry-index)))))
 
+(defun valsi-app--state-label (state)
+  "Style the file STATE, reserving the accent for problems."
+  (propertize state 'face
+              (if (member state '("conflict" "missing" "changed on disk" "warning"))
+                  'valsi-attention-face
+                'valsi-state-face)))
+
+(defun valsi-app--context-labels (entry modified)
+  "Describe ENTRY without repeating a MODIFIED flag already shown."
+  (let ((state (plist-get entry :state))
+        (warnings (or (plist-get entry :warnings) 0))
+        (stale (or (plist-get entry :stale) 0)))
+    (delq nil
+          (list (unless (or (equal state "clean") (and modified (equal state "modified")))
+                  (valsi-app--state-label state))
+                (when (> warnings 0)
+                  (propertize (format "%d warnings" warnings) 'face 'valsi-attention-face))
+                (when (> stale 0)
+                  (propertize (format "%d stale" stale) 'face 'valsi-state-face))))))
+
 (defun valsi-app--insert-context (layout)
   "Insert active artifact context for responsive sidebar LAYOUT."
   (when-let* ((context (valsi-app--context)))
@@ -601,20 +621,9 @@ snapshot replaces `valsi-app--entries'."
                        (capitalize (symbol-name (or grammar 'generic)))
                        (if (plist-get context :modified) " · modified" ""))
                'face 'valsi-state-face))
-      (when entry
-        (let ((file-state (plist-get entry :state))
-              (warnings (or (plist-get entry :warnings) 0))
-              (stale (or (plist-get entry :stale) 0)))
-          (unless (and (equal file-state "clean")
-                       (= warnings 0) (= stale 0))
-            (insert
-             (propertize
-              (format "  %s%s%s\n"
-                      file-state
-                      (if (> warnings 0)
-                          (format " · %d warnings" warnings) "")
-                      (if (> stale 0) (format " · %d stale" stale) ""))
-              'face 'valsi-attention-face)))))
+      (when-let* (entry
+                  (labels (valsi-app--context-labels entry (plist-get context :modified))))
+        (insert "  " (string-join labels " · ") "\n"))
       (when node-type
         (insert "\n" (propertize
                        (capitalize (symbol-name node-type))
@@ -826,7 +835,7 @@ Diagnostics and semantic staleness count only for an open artifact."
           (insert (propertize
                    (concat (when valsi-show-metadata (format "%d artifacts · " (length recognized)))
                            (format "%d attention\n" count))
-                   'face (if (> count 0) 'valsi-attention-face 'valsi-state-face)))))
+                   'face 'valsi-state-face))))
     (when valsi-show-metadata
       (insert (propertize (format "%d artifacts · %d markdown · %d agents\n"
                                   (length recognized) (length markdown) (length agents))
@@ -837,11 +846,10 @@ Diagnostics and semantic staleness count only for an open artifact."
         (insert (propertize (format "Agents · %d pending\n" count)
                             'face (valsi-terminal-agent-summary-face agents))))))
   (when valsi-app--refresh-status
-    (insert (propertize
-             (if (eq valsi-app--refresh-status 'refreshing)
-                 "Refreshing artifacts…\n"
-               (concat valsi-app--refresh-status " · g retries\n"))
-             'face 'valsi-state-face)))
+    (if (eq valsi-app--refresh-status 'refreshing)
+        (insert (propertize "Refreshing artifacts…\n" 'face 'valsi-state-face))
+      (insert (propertize valsi-app--refresh-status 'face 'valsi-attention-face)
+              " · g retries\n")))
   (when valsi-app--filter
     (insert (propertize (format "filter: %s\n" valsi-app--filter)
                         'face 'valsi-state-face)))
@@ -889,17 +897,18 @@ LAYOUT caps how many rows are shown before the overflow row."
             (visible (seq-take attention limit)))
        (dolist (entry visible)
          (let ((file (plist-get entry :file))
+               (reason (valsi-app--attention-reason entry))
                (start (point)))
            (insert-text-button
             (format "  %-18s %s%s"
-                    (valsi-app--attention-reason entry)
+                    (valsi-app--state-label reason)
                     (if (eq layout 'wide)
                         (file-relative-name file root)
                       (file-name-nondirectory file))
-                    (if (equal (valsi-app--attention-reason entry) "warning")
-                        (format " · %d warnings" (plist-get entry :warnings))
+                    (if (equal reason "warning")
+                        (propertize (format " · %d warnings" (plist-get entry :warnings))
+                                    'face 'valsi-state-face)
                       ""))
-            'face 'valsi-attention-face
             'follow-link t 'valsi-file file
             'action #'valsi-app--visit-button)
            (insert "\n")

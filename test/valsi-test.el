@@ -978,6 +978,36 @@ interior-state contradictions."
     (should-not (valsi-app--attention-reason closed))
     (should (equal (valsi-app--attention-reason modified) "modified"))))
 
+(ert-deftest valsi-test-attention-emphasizes-only-the-problem ()
+  "Keep file names clickable and ordinary edits quiet."
+  (with-temp-buffer
+    (valsi-app-mode)
+    (let ((inhibit-read-only t)
+          (entries (list (list :file "/tmp/plan.md" :state "modified")
+                         (list :file "/tmp/tasks.md" :state "conflict")
+                         (list :file "/tmp/rules.md" :state "open"
+                               :buffer (current-buffer) :warnings 2))))
+      (valsi-app--insert-attention-section entries "/tmp/" 'wide)
+      (goto-char (point-min))
+      (dolist (entry entries)
+        (let ((file (plist-get entry :file)))
+          (search-forward (valsi-app--attention-reason entry))
+          (should (eq (get-text-property (1- (point)) 'face)
+                      (if (eq entry (car entries)) 'valsi-state-face 'valsi-attention-face)))
+          (let ((button (button-at (1- (point)))))
+            (search-forward (file-name-nondirectory file))
+            (should-not (eq (get-text-property (1- (point)) 'face) 'valsi-attention-face))
+            (should (equal file (button-get button 'valsi-file)))
+            (should (equal (button-start button) (button-start (button-at (1- (point))))))))))))
+
+(ert-deftest valsi-test-app-compact-sidebar-reports-edits-once ()
+  "A warning can accompany a modified file without repeating its state."
+  (let* ((entry '(:state "modified" :warnings 2 :stale 1))
+         (labels (valsi-app--context-labels entry t)))
+    (should (equal labels '("2 warnings" "1 stale")))
+    (should (eq (get-text-property 0 'face (car labels)) 'valsi-attention-face))
+    (should (eq (get-text-property 0 'face (cadr labels)) 'valsi-state-face))))
+
 (ert-deftest valsi-test-app-compact-sidebar-shows-context-not-keymap ()
   "The compact side buffer remains artifact context rather than command chrome."
   (let ((root (file-name-as-directory (make-temp-file "valsi-sidebar-" t)))
