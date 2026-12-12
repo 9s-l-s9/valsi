@@ -27,6 +27,9 @@
 (defvar-local valsi-agents--projects nil "Workspace roots in display order.")
 (defvar-local valsi-agents--folded nil "Project roots with hidden sessions.")
 (defvar-local valsi-agents--attention-only nil "Whether to show pending items only.")
+(defvar-local valsi-agents--preview nil
+  "Current preview as (AGENT PANEL WINDOW HEADER).
+WINDOW is nil if the terminal was already visible.")
 
 (defun valsi-agents--pending (agents)
   "List pending AGENTS, putting questions before unseen results."
@@ -218,7 +221,7 @@ Use it in place of the Valsi label in a header line."
     (valsi-view-insert-legend
      '("[ ]" "project" "n/p" "move")
      '("RET" "open" "TAB" "fold")
-     '("N" "new" "v" "tile")
+     '("N" "new" "SPC" "preview")
      '("!" "next" "f" "filter")
      '("H" "keys" "q" "close"))
     (if target
@@ -230,7 +233,12 @@ Use it in place of the Valsi label in a header line."
     ;; this, selecting the side window again jumps to the first line.
     (dolist (window (get-buffer-window-list (current-buffer) 'nomini))
       (set-window-point window (point)))
-    (set-buffer-modified-p nil)))
+    (set-buffer-modified-p nil)
+    ;; Never follow an asynchronous replacement or a filter change.
+    (when (and valsi-agents--preview
+               (not (and (eq target (car valsi-agents--preview))
+                         (valsi-terminal-agent--live-p target))))
+      (valsi-agents--end-preview))))
 
 (defun valsi-agents-refresh ()
   "Refresh the agent list without moving focus."
@@ -259,9 +267,91 @@ Use it in place of the Valsi label in a header line."
 
 (add-hook 'valsi-terminal-agent-focus-hook #'valsi-agents--follow)
 
+(defun valsi-agents--end-preview ()
+  "Release the preview, removing only the temporary split we still own."
+  (when valsi-agents--preview
+    (pcase-let ((`(,agent ,_panel ,window ,header) valsi-agents--preview))
+      (setq valsi-agents--preview nil header-line-format header)
+      (remove-hook 'window-state-change-functions #'valsi-agents--check-preview)
+      (when (and window (window-live-p window)
+                 (eq (window-buffer window) (valsi-terminal-agent-instance-buffer agent))
+                 (not (eq window (selected-window)))
+                 (not (eq (window-main-window (window-frame window)) window)))
+        (delete-window window)))))
+
+(defun valsi-agents--preview-intact-p ()
+  "Return non-nil if the workspace still controls the preview."
+  (pcase valsi-agents--preview
+    (`(,agent ,panel ,window ,_)
+     (and (window-live-p panel)
+          (eq (current-buffer) (window-buffer panel))
+          (eq panel (frame-selected-window (window-frame panel)))
+          (let ((buffer (valsi-terminal-agent-instance-buffer agent)))
+            (if window
+                (and (window-live-p window) (eq (window-buffer window) buffer))
+              (get-buffer-window buffer (window-frame panel))))))))
+
+(defun valsi-agents--check-preview (_frame)
+  "Release an abandoned preview after a window change."
+  (when-let* ((buffer (get-buffer valsi-agents--buffer-name)))
+    (with-current-buffer buffer
+      (unless (valsi-agents--preview-intact-p)
+        (valsi-agents--end-preview)))))
+
+(defun valsi-agents--preview-split (buffer)
+  "Show BUFFER in a new split without displacing existing buffers."
+  ;; Nest the split so deleting it gives the space back to its sibling.
+  (let* ((origin (or (get-mru-window nil nil nil t)
+                     (user-error "No ordinary window available")))
+         (window-combination-limit t)
+         (window (split-window origin nil
+                               (if (>= (window-body-width origin) 120) 'right 'below)))
+         complete)
+    (unwind-protect
+        (progn
+          (set-window-buffer window buffer)
+          (setq complete t)
+          window)
+      (unless complete (delete-window window)))))
+
+(defun valsi-agents--show-preview (agent)
+  "Display AGENT without selecting or acknowledging its terminal."
+  (unless (valsi-terminal-agent--current-live-p agent)
+    (user-error "Select a running agent to preview"))
+  (let* ((buffer (valsi-terminal-agent-instance-buffer agent))
+         (visible (get-buffer-window buffer))
+         (panel (selected-window)))
+    ;; An existing terminal window belongs to the user.  Never reuse it
+    ;; for a different agent or remove it when leaving preview.
+    (when (and valsi-agents--preview
+               (or (not (valsi-agents--preview-intact-p))
+                   (not (eq panel (nth 1 valsi-agents--preview)))
+                   (and visible (not (eq visible (nth 2 valsi-agents--preview))))))
+      (valsi-agents--end-preview))
+    (let ((header (if valsi-agents--preview (nth 3 valsi-agents--preview) header-line-format))
+          (window (nth 2 valsi-agents--preview)))
+      (unless (get-buffer-window buffer)
+        (if window (set-window-buffer window buffer)
+          (setq window (valsi-agents--preview-split buffer))))
+      (setq valsi-agents--preview (list agent panel window header)
+            header-line-format (list header (propertize " · Preview" 'face 'valsi-state-face)))
+      (add-hook 'window-state-change-functions #'valsi-agents--check-preview))))
+
+(defun valsi-agents-preview ()
+  "Toggle a live terminal preview while staying in the workspace.
+Use n and p to preview other sessions, RET to visit, or q to return.
+Previewing a result leaves it unread."
+  (interactive)
+  (if valsi-agents--preview
+      (valsi-agents--end-preview)
+    (valsi-agents--show-preview (valsi-agents--require-agent))))
+
 (defun valsi-agents--move (backward)
   "Select the next row, or the previous row when BACKWARD is non-nil."
-  (let* ((rows (if backward (reverse valsi-agents--rows) valsi-agents--rows))
+  (let* ((visible (if valsi-agents--preview
+                      (seq-filter #'valsi-terminal-agent--live-p valsi-agents--rows)
+                    valsi-agents--rows))
+         (rows (if backward (reverse visible) visible))
          (selected (valsi-agents--selected))
          (next (or (if selected
                        (cadr (memq selected rows))
@@ -272,6 +362,7 @@ Use it in place of the Valsi label in a header line."
                          (prop-match-value match))))
                    (car rows))))
     (unless next (user-error "No agents yet, N starts one"))
+    (when valsi-agents--preview (valsi-agents--show-preview next))
     (valsi-agents--goto 'valsi-agent next)))
 
 (defun valsi-agents-next ()
@@ -292,6 +383,7 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents-next-project (&optional backward)
   "Move to the next project heading, or the previous one with BACKWARD."
   (interactive)
+  (valsi-agents--end-preview)
   (let* ((root (valsi-agents--root))
          (roots (if backward (reverse valsi-agents--projects) valsi-agents--projects))
          (next (or (cadr (member root roots)) (car roots))))
@@ -307,6 +399,7 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents-toggle-project (&optional root)
   "Fold or expand ROOT, defaulting to the current project."
   (interactive)
+  (valsi-agents--end-preview)
   (when valsi-agents--attention-only (user-error "Use f to return to projects"))
   (let ((root (or root (valsi-agents--require-root))))
     (if (member root valsi-agents--folded)
@@ -358,6 +451,7 @@ Use it in place of the Valsi label in a header line."
 
 (defun valsi-agents--visit (action)
   "Run ACTION and remember the previous working layout in this frame."
+  (valsi-agents--end-preview)
   (let* ((frame (selected-frame))
          (history (frame-parameter frame 'valsi-agent-visits))
          (workspace (get-buffer-window valsi-agents--buffer-name))
@@ -381,6 +475,7 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents-back ()
   "Restore the layout and point before the last agent visit in this frame."
   (interactive)
+  (valsi-agents--end-preview)
   (let* ((history (frame-parameter nil 'valsi-agent-visits))
          (last (car history))
          (marker (cadr last)))
@@ -405,9 +500,11 @@ Use it in place of the Valsi label in a header line."
         (name (valsi-terminal-agent-instance-name agent)))
     (unless (memq agent (valsi-terminal-agent-list))
       (user-error "Agent changed, refresh the list"))
-    (valsi-agents--visit
-     (lambda ()
-       (valsi-agent name (valsi-terminal-agent-instance-backend agent))))))
+    (if (eq agent (car valsi-agents--preview))
+        (valsi-agents--visit (lambda () (valsi-terminal-agent-show agent)))
+      (valsi-agents--visit
+       (lambda ()
+         (valsi-agent name (valsi-terminal-agent-instance-backend agent)))))))
 
 (defun valsi-agents-resume-project (&optional root hub)
   "Resume ROOT's layout from the workspace, opening its artifact hub with HUB."
@@ -433,6 +530,7 @@ Use it in place of the Valsi label in a header line."
 (defun valsi-agents-projects ()
   "Open project details from the working window beside the workspace."
   (interactive)
+  (valsi-agents--end-preview)
   (select-window (valsi-agents--origin-window))
   (valsi-projects))
 
@@ -547,11 +645,13 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
        (valsi-terminal-agent-show (if (memq focus live) focus (car live)))))))
 
 (defun valsi-agents-close ()
-  "Close the side window and return to the window that opened it."
+  "End the preview or close the workspace and return to the editor."
   (interactive)
-  (let ((origin (window-parameter nil 'valsi-agents-return-window)))
-    (quit-window)
-    (when (window-live-p origin) (select-window origin))))
+  (if valsi-agents--preview
+      (valsi-agents--end-preview)
+    (let ((origin (window-parameter nil 'valsi-agents-return-window)))
+      (quit-window)
+      (when (window-live-p origin) (select-window origin)))))
 
 (transient-define-prefix valsi-agents-menu ()
   "Workspace actions."
@@ -570,6 +670,7 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
     ("!" "next pending" valsi-agents-next-attention)
     ("f" "filter pending" valsi-agents-toggle-attention)]
    ["Windows"
+    ("SPC" "preview" valsi-agents-preview)
     ("o" "open alongside" valsi-agents-split)
     ("v" "tile project" valsi-agents-tile)
     ("b" "back" valsi-agents-back)
@@ -584,6 +685,7 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
                        ("-" . valsi-agents-forget-project) ("TAB" . valsi-agents-toggle-project)
                        ("c" . valsi-agents-hub) ("P" . valsi-agents-projects) ("?" . valsi-agents-menu)
                        ("RET" . valsi-agents-open) ("o" . valsi-agents-split)
+                       ("SPC" . valsi-agents-preview)
                        ("v" . valsi-agents-tile) ("b" . valsi-agents-back)
                        ("/" . valsi-agents-jump) ("f" . valsi-agents-toggle-attention)
                        ("N" . valsi-agents-new) ("k" . valsi-agents-stop)
@@ -596,6 +698,8 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
 (define-derived-mode valsi-agents-mode special-mode "Valsi-Agents"
   "Monitor and switch between named agent terminals."
   (valsi-view-setup-panel "Workspace")
+  (add-hook 'kill-buffer-hook #'valsi-agents--end-preview nil t)
+  (add-hook 'change-major-mode-hook #'valsi-agents--end-preview nil t)
   (setq-local cursor-type 'bar
               word-wrap t truncate-lines nil truncate-partial-width-windows nil)
   ;; In this read-only control panel keep RET, k and q usable even if

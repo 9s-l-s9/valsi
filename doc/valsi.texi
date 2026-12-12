@@ -476,6 +476,12 @@ of questions followed by unseen results.  Visiting a completed turn
 through Valsi marks it seen.  A question stays pending until the agent
 reports another state or you update its status.
 
+Press @key{SPC} on a live session to preview its terminal while keeping
+the workspace selected.  @kbd{n} and @kbd{p} cycle through live sessions.
+Results stay unread until you visit with @key{RET} or click the name.
+@kbd{q} or @key{SPC} ends the preview and removes its temporary split.
+Terminals that were already visible stay in place.
+
 @kbd{!} jumps to the next agent awaiting input or review across projects.
 Use @kbd{C-c n !} from a terminal or with global Valsi for the same action.
 The pending count is clickable in mode lines displaying

@@ -9,6 +9,9 @@ grammar activates.
 
 ### Added
 
+- Preview a live agent with `SPC` in the workspace. Browse with `n` and
+  `p` without marking results seen or leaving your place in the editor.
+
 - Valsi recognizes OSC 7501 status reports from agent terminals, including
   Codex and Claude Code versions that emit them. Pending dialogs take
   precedence over ongoing work.

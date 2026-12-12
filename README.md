@@ -227,6 +227,7 @@ buffers with `valsi-global-mode`.
 | `+`, `R`, `-` | Add a project, add an SSH project, forget a project |
 | `[`, `]`, `TAB` | Move between projects or fold the selected group |
 | `N`, `n`, `p` | Start a session or select the next or previous session |
+| `SPC` | Preview a live terminal. Browse with `n` / `p`, open with `RET`, dismiss with `q` or `SPC` |
 | `RET` | Resume a project, focus a session or restart its stopped terminal |
 | `c`, `P` | Open the selected hub or the detailed Projects view |
 | `o` | Open alongside the current buffer, reusing a visible terminal |
@@ -241,8 +242,9 @@ buffers with `valsi-global-mode`.
 
 Pi can ask for clarification with `valsi_ask`. Valsi shows **needs input**
 until the dialog closes. Visiting a completed turn marks it seen. Merely
-displaying a background tile leaves its result pending. A reported
-question blocks artifact handoffs until the agent leaves that state.
+previewing a terminal or displaying a background tile leaves its result
+pending. A reported question blocks artifact handoffs until the agent
+leaves that state.
 
 Versions of Codex, Claude Code and other programs that emit
 [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)
