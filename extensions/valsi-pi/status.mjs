@@ -16,4 +16,24 @@ export function registerTerminalStatus(pi, env = process.env, output = process.s
 	pi.on("agent_settled", (_event, ctx) => {
 		if (ctx.isIdle()) report("done");
 	});
+
+	// Only the Pi dialog sees the text. The status channel never receives
+	// a question, an answer, a tool call ID or a terminal transcript.
+	return async function ask(question, signal, ctx) {
+		if (!ctx.hasUI || ctx.mode !== "tui" || signal?.aborted) {
+			throw new Error("No interactive Valsi question dialog available");
+		}
+		const title = question.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim();
+		if (!title) throw new Error("Provide a question");
+		report("blocked");
+		try {
+			const reply = await ctx.ui.input("Agent: " + title, "Reply (Esc cancels)", { signal });
+			if (signal?.aborted || !reply?.trim()) {
+				throw new Error("No reply. The user did not make a decision.");
+			}
+			return reply;
+		} finally {
+			report("working");
+		}
+	};
 }

@@ -5,7 +5,7 @@ Valsi launches Pi normally in an Eat terminal and passes this extension with
 `--extension` when available. Pi continues to own its prompt, tools,
 permissions, authentication, models, sessions, and transcript.
 
-The extension registers one tool, the `valsi_artifact` AAP bridge. It starts a
+The `valsi_artifact` tool provides the read-only AAP bridge. It starts a
 private headless Emacs AAP server on demand and speaks strict-LF JSON-RPC over
 stdio. The available actions are `capabilities`, `symbols`, and `plan_context`
 (which also requires `taskId`). `path` is relative to the current project.
@@ -30,7 +30,14 @@ values take precedence when both are set.
 
 When Valsi launches an interactive Pi with `VALSI_EAT_STATUS=1`, the extension
 also sends Eat messages for session start, agent start and agent settlement.
-Each message carries only one fixed label (`idle`, `working` or `done`).
+Each message carries only one fixed label (`idle`, `working`, `blocked` or `done`).
 These notifications never go through AAP. Pi retains all authentication,
 session, transcript and approval handling. Without the extension Pi uses
 plain terminal references and Valsi displays process or manual status.
+
+The interactive terminal integration also registers `valsi_ask` for short
+clarification questions. Pi opens its own input dialog. While it waits, Eat
+receives `blocked`. The dialog returns the typed reply to the requesting
+Pi agent as a tool result. Escape, an empty reply or cancellation supplies
+no decision. Questions and replies stay out of the status channel and AAP.
+Use the CLI's own permission controls for approvals.

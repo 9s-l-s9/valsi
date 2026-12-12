@@ -11,6 +11,21 @@
 (require 'valsi-test-terminal)
 (require 'valsi-agents)
 
+(ert-deftest valsi-agents-handoff-never-answers-a-question ()
+  "An agent can switch to a dialog while the paste waits for its terminal."
+  (valsi-terminal-agent-test--with-root
+    (save-window-excursion
+      (let ((a (valsi-agent "primary" 'pi)))
+        (setq-local eat-terminal 'mock)
+        (cl-letf (((symbol-function 'valsi-terminal-agent--prepare-paste)
+                   (lambda () (valsi-terminal-agent--receive-status a "blocked")))
+                  ((symbol-function 'eat-term-send-string-as-yank)
+                   (lambda (&rest _) (ert-fail "Pasted into a question"))))
+          (should-error (valsi-terminal-agent-insert "handoff" "primary" "T2")
+                        :type 'user-error)
+          (should (valsi-terminal-agent-attention-p a))
+          (should-not (valsi-terminal-agent-instance-task a)))))))
+
 (ert-deftest valsi-agents-switch-split-and-preserve-selection ()
   "Re-enter an already visible sidebar and select the intended terminal."
   (valsi-terminal-agent-test--with-root

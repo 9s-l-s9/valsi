@@ -195,6 +195,9 @@ Use `C-c n !` to jump directly from a terminal or artifact. Multiple live
 agents in one directory share the same files. The list warns about this
 overlap. Use separate Git worktrees for independent edits.
 
+Pi can request clarification with `valsi_ask`. While the dialog is open,
+Valsi shows **needs input** and blocks artifact handoffs.
+
 When several agents are running in the project, artifact and plan handoffs
 ask which one should receive the text. Plan dispatch also labels the
 recipient with the task reference. Review the prompt before submitting it.

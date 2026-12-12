@@ -17,7 +17,8 @@ grammar activates.
 
 - `valsi-agents` groups terminals by project, warns about shared directories
   and lets users open agents alongside each other. `C-c n !` visits agents
-  waiting for input or review. Pi sends lifecycle updates through Eat.
+  waiting for input or review. Pi sends lifecycle updates through Eat
+  and can request clarification with `valsi_ask`.
 - Plan handoffs label the receiving agent with the task reference.
 
 - Optional `make coverage` reports execution points and missed lines using

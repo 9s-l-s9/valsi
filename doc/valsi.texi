@@ -411,7 +411,10 @@ can show working, needs input, ready to review, or idle.  Needs input and ready
 to review contribute to project attention.  Record a status manually with
 @code{valsi-terminal-agent-set-status}.  Integrations can use the client-side
 @code{valsi-terminal-agent-report-status} function.  Pi's extension reports
-idle, working and ready to review through Eat.  A settled run may have failed
+idle, working, needs input and ready to review through Eat.  Its
+@code{valsi_ask} tool asks for clarification in Pi's own dialog.  Only
+status labels reach the Emacs status handler.  Other prompts require
+explicit reports or manual status.  A settled run may have failed
 or been interrupted.  Valsi never infers status from terminal text.
 
 @code{M-x valsi-agents} opens a side window grouped by project.  Press
@@ -456,7 +459,8 @@ terminal paste waits up to @code{valsi-terminal-agent-paste-timeout} seconds
 for bracketed paste.  A timeout sends nothing.  Check the terminal and retry.
 Set the timeout to nil to disable this wait.
 
-Artifact handoff is explicit.  A command inserts a stable artifact path or task
+Artifact handoff is explicit and refuses a reported pending question.
+A command inserts a stable artifact path or task
 identifier into the selected agent prompt without submitting it.  When
 several agents are running in this project, choose the recipient.  Plan
 dispatch labels the receiving agent with the task reference.  Pi can

@@ -427,6 +427,7 @@ instance's display, never trigger actions or insert arbitrary text."
   (let ((status (pcase args
                   ('("idle") 'idle)
                   ('("working") 'working)
+                  ('("blocked") 'blocked)
                   ('("done") 'done))))
     (when (and status
                (eq (current-buffer) (valsi-terminal-agent-instance-buffer instance))
@@ -595,6 +596,10 @@ Choose between multiple live terminals when NAME is omitted."
     (unless (bound-and-true-p eat-terminal)
       (user-error "Agent buffer is not an active Eat terminal"))
     (valsi-terminal-agent--prepare-paste)
+    ;; A dialog can open during startup.  Keep explicit typing and yanking
+    ;; available for the reply, but never paste a handoff into a question.
+    (when (eq 'blocked (valsi-terminal-agent-instance-status instance))
+      (user-error "Agent needs input, answer the question before handing off"))
     (eat-term-send-string-as-yank eat-terminal (list text))
     (when task
       (setf (valsi-terminal-agent-instance-task instance) task)
