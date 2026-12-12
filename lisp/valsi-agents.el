@@ -49,7 +49,8 @@ Use it in place of the Valsi label in a header line."
 
 (defun valsi-agents--notify ()
   "Update the unobtrusive attention button without taking focus."
-  (let ((count (seq-count #'valsi-terminal-agent-attention-p (valsi-terminal-agent-list))))
+  (let* ((pending (valsi-agents--pending (valsi-terminal-agent-list)))
+         (count (length pending)))
     (when valsi-agents--indicator
       (setq global-mode-string (remq valsi-agents--indicator global-mode-string)
             valsi-agents--indicator nil))
@@ -60,7 +61,9 @@ Use it in place of the Valsi label in a header line."
         (define-key map [header-line down-mouse-1] #'ignore)
         (define-key map [header-line mouse-1] #'valsi-agents-next-attention)
         (setq valsi-agents--indicator
-              (propertize (format " Valsi !%d " count) 'face 'valsi-attention-face
+              (propertize (concat (propertize " Valsi " 'face 'valsi-state-face)
+                                  (propertize (format "!%d " count)
+                                              'face (valsi-terminal-agent-summary-face pending)))
                           'mouse-face 'mode-line-highlight 'local-map map
                           'help-echo "Click or C-c n ! to visit the next waiting agent"))
         (unless global-mode-string (setq global-mode-string '("")))
@@ -88,7 +91,6 @@ Use it in place of the Valsi label in a header line."
   "Insert a clickable row for AGENT and optionally include PROJECT."
   (let* ((start (point))
          (live (valsi-terminal-agent--live-p agent))
-         (attention (valsi-terminal-agent-attention-p agent))
          (status (valsi-terminal-agent-status-label agent))
          (backend (symbol-name (valsi-terminal-agent-instance-backend agent)))
          (detail (and live (valsi-terminal-agent-instance-detail agent)))
@@ -100,10 +102,7 @@ Use it in place of the Valsi label in a header line."
                         'help-echo (concat backend " · " status)
                         'action (lambda (_) (valsi-agents--open agent)))
     (insert (make-string (max 1 (- 14 (current-column))) ?\s)
-            (propertize (if (and (not valsi-show-metadata) (equal status "ready to review"))
-                            "ready" status)
-                        'help-echo (concat backend " · " status)
-                        'face (if attention 'valsi-attention-face 'valsi-state-face)))
+            (valsi-terminal-agent-status-text agent (not valsi-show-metadata)))
     (when project (insert "\n    " project))
     (when valsi-show-metadata (insert " · " backend))
     (dolist (text (delq nil (list detail task)))
@@ -142,7 +141,8 @@ Use it in place of the Valsi label in a header line."
     (when folded
       (insert (propertize (format "  %d" (length members)) 'face 'valsi-state-face))
       (when (> pending 0)
-        (insert (propertize (format " !%d" pending) 'face 'valsi-attention-face))))
+        (insert (propertize (format " !%d" pending)
+                            'face (valsi-terminal-agent-summary-face members)))))
     (insert "  ")
     (insert-text-button (if (and (null members) (null (cdr roots))) "Start an agent" "+")
                         'follow-link t 'help-echo "New session in this project"
@@ -150,8 +150,8 @@ Use it in place of the Valsi label in a header line."
     (insert "\n")
     (unless folded
       (when (> running 1)
-        (insert "  " (valsi-view-icon "nf-md-alert_outline" "!" "!" 'valsi-attention-face)
-                (propertize " shared working directory\n" 'face 'valsi-attention-face)))
+        (insert "  " (valsi-view-icon "nf-md-alert_outline" "!" "!" 'valsi-state-face)
+                (propertize " shared working directory\n" 'face 'valsi-state-face)))
       (dolist (agent members) (valsi-agents--insert agent)))
     (add-text-properties start (point) (list 'valsi-root root))))
 

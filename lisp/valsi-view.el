@@ -491,7 +491,11 @@ expanded state.  BODY is a function called with no arguments."
     (insert (propertize marker 'face 'valsi-state-face) " ")
     (insert (propertize title 'face 'valsi-section-face))
     (when (and summary (not (string-empty-p summary)))
-      (insert "  " (propertize summary 'face 'valsi-state-face)))
+      (insert "  ")
+      (let ((beg (point)))
+        (insert summary)
+        ;; A folded section can carry the only visible request for input.
+        (add-face-text-property beg (point) 'valsi-state-face t)))
     (insert "\n")
     (add-text-properties
      start (point)

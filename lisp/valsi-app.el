@@ -831,10 +831,11 @@ Diagnostics and semantic staleness count only for an open artifact."
       (insert (propertize (format "%d artifacts · %d markdown · %d agents\n"
                                   (length recognized) (length markdown) (length agents))
                           'face 'valsi-state-face))))
-  (let ((count (seq-count #'valsi-terminal-agent-attention-p agents)))
-    (when (> count 0)
-      (insert (propertize (format "%d agents need attention\n" count)
-                          'face 'valsi-attention-face))))
+  (when (or valsi-app--compact (not (valsi-view-section-expanded-p 'agents t)))
+    (let ((count (seq-count #'valsi-terminal-agent-attention-p agents)))
+      (when (> count 0)
+        (insert (propertize (format "Agents · %d pending\n" count)
+                            'face (valsi-terminal-agent-summary-face agents))))))
   (when valsi-app--refresh-status
     (insert (propertize
              (if (eq valsi-app--refresh-status 'refreshing)
@@ -921,31 +922,19 @@ LAYOUT caps how many rows are shown before the overflow row."
   (setq valsi-app--show-all-attention t)
   (valsi-app--render))
 
-(defun valsi-app--insert-active-section (entries agents root)
-  "Insert the Active section: modified/open ENTRIES and running AGENTS.
-ROOT is the project root; the section is omitted when empty."
+(defun valsi-app--insert-active-section (entries root)
+  "List modified and open artifact ENTRIES under ROOT when present."
   (let ((active (seq-filter
                  (lambda (entry)
                    (member (plist-get entry :state) '("modified" "open")))
                  entries)))
-    (when (or active agents)
+    (when active
       (insert "\n")
       (valsi-view-insert-section
        'active "Active"
        (lambda ()
          (dolist (entry active)
-           (valsi-app--insert-file entry root 'active))
-         (dolist (agent agents)
-           (let ((start (point)))
-             (valsi-app--row
-              (format "active-agent:%s"
-                      (valsi-terminal-agent-instance-name agent))
-              (format "  agent %-12s %s"
-                      (valsi-terminal-agent-instance-name agent)
-                      (or (valsi-terminal-agent-instance-task agent)
-                          (valsi-terminal-agent-status-label agent))))
-             (put-text-property start (point) 'valsi-agent-name
-                                (valsi-terminal-agent-instance-name agent)))))
+           (valsi-app--insert-file entry root 'active)))
        nil t))))
 
 (defun valsi-app--insert-artifacts-section (recognized groups root)
@@ -982,7 +971,8 @@ LAYOUT selects the narrow or wide row format."
    (lambda ()
      (dolist (instance agents)
        (let* ((buffer (valsi-terminal-agent-instance-buffer instance))
-              (status (valsi-terminal-agent-status-label instance))
+              (status (valsi-terminal-agent-status-text instance))
+              (task (valsi-terminal-agent-instance-task instance))
               (start (point)))
          (insert (valsi-terminal-agent-status-marker instance " ") " ")
          (insert-text-button
@@ -990,14 +980,12 @@ LAYOUT selects the narrow or wide row format."
           'follow-link t 'valsi-buffer buffer
           'valsi-agent-name (valsi-terminal-agent-instance-name instance)
           'action #'valsi-app--agent-button)
-         (insert
-          (if (eq layout 'narrow)
-              (format "  %s\n" status)
-            (format "  %-8s %-8s %s\n"
-                    status
-                    (valsi-terminal-agent-instance-backend instance)
-                    (or (valsi-terminal-agent-instance-task instance)
-                        ""))))
+         (insert "  " status)
+         (unless (eq layout 'narrow)
+           (insert "  " (propertize (symbol-name (valsi-terminal-agent-instance-backend instance))
+                                    'face 'valsi-state-face)))
+         (when task (insert (if (eq layout 'narrow) "\n    " "  ") task))
+         (insert "\n")
          (add-text-properties
           start (point)
           `(valsi-row-id
@@ -1046,19 +1034,19 @@ LAYOUT selects the narrow or wide row format."
            '("s" "hide" "c" "hub")
            '("P" "projects" "w" "switch")
            '("?" "commands" "H" "keys")))
+      (when agents
+        (valsi-app--insert-agents-section agents layout)
+        (insert "\n"))
       (valsi-app--insert-overview-section groups layout)
       (when attention
         (insert "\n")
         (valsi-app--insert-attention-section attention root layout))
-      (valsi-app--insert-active-section entries agents root)
+      (valsi-app--insert-active-section entries root)
       (insert "\n")
       (valsi-app--insert-artifacts-section recognized groups root)
       (when (and valsi-app-show-generic-markdown markdown)
         (insert "\n")
         (valsi-app--insert-markdown-section markdown root))
-      (when agents
-        (insert "\n")
-        (valsi-app--insert-agents-section agents layout))
       (insert "\n")
       (valsi-app--insert-project-section))))
 

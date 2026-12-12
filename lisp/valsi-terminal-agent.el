@@ -149,12 +149,36 @@ artifact reference.  No transcript, session, or credential data belongs here."
   "Return an evidence-based status label for INSTANCE."
   (car (valsi-terminal-agent--status-display instance)))
 
+(defun valsi-terminal-agent-status-face (instance)
+  "Return the face for INSTANCE, reserving the accent for requests for input."
+  (cond
+   ((not (valsi-terminal-agent-attention-p instance)) 'valsi-state-face)
+   ((eq (valsi-terminal-agent-instance-status instance) 'blocked) 'valsi-attention-face)
+   (t 'default)))
+
+(defun valsi-terminal-agent-summary-face (instances)
+  "Accent a summary only when a live agent in INSTANCES needs input."
+  (if (seq-some (lambda (agent)
+                  (and (eq (valsi-terminal-agent-instance-status agent) 'blocked)
+                       (valsi-terminal-agent--live-p agent)))
+                instances)
+      'valsi-attention-face
+    'valsi-state-face))
+
+(defun valsi-terminal-agent-status-text (instance &optional compact)
+  "Return display text for INSTANCE, shortening ready results when COMPACT."
+  (let ((label (valsi-terminal-agent-status-label instance)))
+    (propertize (if (and compact (equal label "ready to review")) "ready" label)
+                'face (valsi-terminal-agent-status-face instance)
+                'help-echo (format "%s · %s" (valsi-terminal-agent-instance-backend instance)
+                                   label))))
+
 (defun valsi-terminal-agent-status-marker (instance &optional plain)
   "Return a one-cell marker for INSTANCE with optional PLAIN fallback."
   (pcase-let ((`(,label ,name ,glyph) (valsi-terminal-agent--status-display instance))
               (attention (valsi-terminal-agent-attention-p instance)))
     (propertize (valsi-view-icon name glyph (or plain (if attention "!" " "))
-                                 (if attention 'valsi-attention-face 'valsi-state-face))
+                                 (valsi-terminal-agent-status-face instance))
                 'help-echo label)))
 
 (defun valsi-terminal-agent-report-status (instance status &optional detail)
