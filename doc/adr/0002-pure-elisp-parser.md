@@ -12,8 +12,6 @@ floor.
 Valsi's parse layer (`valsi-parse`) turns plain markdown into the typed node model.
 Two implementation strategies were considered: (a) the tree-sitter markdown
 grammar + a semantic layer, or (b) hand-rolled pure-elisp line/block recognizers.
-The maintainer chose **plain Makefile + ERT, pure-elisp, no tree-sitter
-dependency, reproducible Guix package** (tooling decision, 2026-07-13).
 
 Separately, tree-sitter's *style* (declarative grammar-as-data + S-expression
 queries + robust/error-tolerant parsing) is attractive and compatible with the

@@ -1,47 +1,27 @@
 # Agent Artifact Protocol (AAP) — specification v0
 
-Status: **v0 (extracted, not yet a standard).** Version 0 is *derived* from Valsi's
-working server (`lisp/valsi-proto.el`) once two independent grammar genres
-(plan/tasks + instruction) run as plugins and prove the model's adaptability —
-per [ADR 0004](adr/0004-artifact-protocol.md) and Valsi's "derive, don't invent"
-method. It is **not called a standard** until a second independent implementation
-exists (targeted v1.x). Breaking changes are allowed within v0.
-
-A conformance suite ships with this spec: `test/conformance/aap-conformance.el`
-(run `make conformance`). Any implementation that passes it is AAP-v0-conformant.
+**Draft v0.** Breaking changes are possible. See
+[ADR 0004](adr/0004-artifact-protocol.md) for the protocol's scope
+and [§9](#9-conformance) for conformance testing.
 
 ## 1. Scope and non-goals
 
-AAP is an **LSP-style wire protocol for agent artifacts** — the plain-markdown
-files agents and humans co-author (plans, instruction files, prompt files,
-memory, changelogs, ADRs, …). It standardizes three things and nothing more:
+AAP defines how clients query project documents such as Markdown plans,
+instructions, prompts and decision records. It specifies the request
+and response format, the node tree returned for a document and the
+registration of grammars at runtime.
 
-1. the **request envelope** (methods + params/response shapes),
-2. the **node model** (the typed, region-preserving semantic tree a server
-   returns for a document), and
-3. **grammar declaration + registration** (how a server is taught new artifact
-   types at runtime).
-
-**Non-goals** (deliberately out of scope, per ADR 0004):
-
-- The specific grammars. Like LSP does not standardize how C++ is parsed, AAP
-  does not standardize how a plan is parsed — only the requests and the model.
-- Agent dispatch / tool use. That rides MCP and the provider transport,
-  client-side. AAP is artifacts-only.
-- The editing UI, keymaps, and views. Those are client concerns.
+Implementations choose their own grammars. Agent execution, tools,
+editor views and key bindings are outside the protocol.
 
 ## 2. Model overview
 
-- **Descriptive, never normative.** A grammar annotates plain markdown; it never
-  rejects or rewrites it. Every document is valid. Parsing is a pure function of
-  the document *text* (no live buffer, no cursor).
-- **Client/server split (eglot model).** The **server** owns parse, the node
-  model, grammar plugins, diagnostics, and capability advertisement. The
-  **client** owns the buffer (always-editable markdown), views, and keymaps.
-- **Degradation ladder = per-document capability advertisement.** The server
-  reports which requests a document supports *given the structure its grammar
-  actually resolved*. A file with less structure simply advertises fewer
-  capabilities; it is never an error.
+Grammars operate on document text independently of editor state.
+They annotate the structures they recognize and leave the text intact.
+Every document is valid. Partial matches can yield fewer capabilities.
+
+The server holds the parsed tree, manages grammars and advertises
+capabilities for each document. The client manages buffers and views.
 
 ## 3. Transport
 
@@ -84,15 +64,14 @@ Required method set:
 `artifact/didClose`, `artifact/symbols`, `artifact/capabilities`.
 
 The reference server additionally advertises `artifact/planContext`, a
-provisional v0 extension used by the Pi harness.
+provisional v0 method used by the [Pi extension](../extensions/valsi-pi/README.md).
 
 ### `grammar/register`
 - **params**: `{ spec: GrammarDeclaration }` (see §6).
 - **result**: `{ id: GrammarId, failed: { uri, message }[] }`.
 - **effect (hot-reload)**: the server MUST re-resolve every currently-open
-  document against the updated registry, with no reopen. A grammar registered
-  now updates the capabilities of documents opened before it existed. *(This is
-  the liveness guarantee; the conformance suite tests it directly.)*
+  document against the updated registry, with no reopen. This updates the
+  capabilities of documents opened before the registration.
   Each document is re-resolved independently. A document that fails to parse
   under the updated registry does not fail the request or stop the others: the
   server closes it and lists it in `failed`, so it cannot block later
@@ -269,27 +248,20 @@ Clients should still treat a request timeout as a wedged server and kill it;
 the Pi `AAPClient` does so, and `close()` kills a server that has not exited
 shortly after stdin closes.
 
-## 7. Capabilities (the ladder)
+## 7. Capabilities
 
-`capabilities` is a set of opaque capability tokens the server advertises per
-document. They express the degradation ladder: more resolved structure → more
-capabilities. AAP does not fix the token vocabulary in v0 (it is grammar-defined,
-e.g. `outline`, `narrow`, `dashboard`, `effective`, `lint`, `dispatch`); it fixes
-only that the set is advertised, is a pure function of the resolved tree, and is
-queryable via `artifact/capabilities`. v1 is expected to standardize a core token
-vocabulary once more grammars settle it.
+`capabilities` is a set of opaque tokens advertised per document and
+queryable via `artifact/capabilities`. The set is a pure function of the
+resolved tree. Each grammar defines its own vocabulary in v0. Examples
+include `outline`, `narrow`, `dashboard`, `effective`, `lint` and `dispatch`.
 
 ## 8. Edit envelope (informative, v0)
 
-Agent-proposed edits are surfaced to the user as a **reviewable node-diff** keyed
-by stable node identity (e.g. a plan task's `id`), never a silent text overwrite —
-the "control over delegation" invariant. The reference client computes this
-client-side (`valsi-plan-diff` / `valsi-plan-apply-changes`): added / removed /
-modified nodes, each independently acceptable, with the guarantee that rejecting
-all changes restores the document byte-identically. v0 documents this shape as
-**informative**; an `artifact/applyEdit` request is planned but not implemented
-or advertised, and promoting it into the normative method set is deferred to v1
-once a second grammar exercises it.
+The reference client compares plans by task id with `valsi-plan-diff`.
+Users can accept or reject individual additions, removals and changes.
+`valsi-plan-apply-changes` applies the selection. Rejecting all changes
+leaves the document untouched. Review runs in the client. AAP v0 has
+no `artifact/applyEdit` method.
 
 ## 9. Conformance
 

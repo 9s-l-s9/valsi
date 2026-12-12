@@ -1,155 +1,91 @@
 # Valsi architecture
 
-For the *why*, see the ADRs in
-`doc/adr/`.
+The Markdown file holds the project data. Emacs manages the views,
+comments and terminal sessions. Each agent CLI manages its own tools,
+credentials, permissions and conversation history.
 
-## Artifact application and agent boundary
+## Documents and grammars
 
-ADR 0006 makes Valsi a Magit-like application for agent artifacts rather than a
-second agent frontend. A native project hub, grammar-specific dashboards,
-inspectors, verification, graph, and node-review buffers are the application.
-Ordinary Markdown files remain authoritative.
+The [Agent Artifact Protocol](aap-spec.md) (AAP) separates document
+analysis from the editor. The [Emacs client](../lisp/valsi.el) calls
+`valsi-proto-request` in process. External clients use JSON-RPC over
+standard input and output through [`valsi-server-stdio`](../lisp/valsi-server.el)
+and `valsi-proto-json-request`. Both paths use the same request handler.
 
-Agent interaction runs in real terminal-emulator buffers. Eat is the initial
-implementation; Pi is the default Guix-pinned CLI, while Codex CLI, Claude Code,
-and custom programs may occupy the same role with declared capabilities. The
-CLI owns its prompt, transcript, provider authentication, models, tools,
-confirmations, context accounting, and sessions. Valsi owns project association,
-process/focus conveniences, and explicit artifact handoff. It never scrapes
-terminal cells to reproduce structured state.
+1. [`valsi-proto`](../lisp/valsi-proto.el) stores each open document's
+   text, version, grammar, node tree and capabilities. Opening or changing
+   a document supplies its full text.
+2. [`valsi-registry`](../lisp/valsi-registry.el) selects the grammar.
+   Registering a grammar under an existing id replaces it and rechecks
+   open documents.
+3. [`valsi-parse`](../lisp/valsi-parse.el) and the grammar recognize
+   structures such as tasks and headings. Each [node](../lisp/valsi-node.el)
+   records its type, region, recognizer, confidence, properties and children.
+   Server regions use zero-based text offsets.
+4. The client maps the tree to buffer positions and offers the actions
+   supported by the recognized structure. Unrecognized text remains
+   editable. Parsing and disabling Valsi leave the original bytes intact.
 
-ADR 0008 adds a Projects overview above those hubs. `valsi-project` owns
-canonical root identity and explicit working-set declarations;
-`valsi-projects` renders the same shared snapshots as the hubs and restores
-frame-local window layouts when switching projects. Artifact sources and
-terminal processes remain alive throughout navigation. Persisted state holds
-only explicitly remembered roots in the Emacs state directory. Terminal
-lifecycle and explicit task-status reports update the client views outside AAP.
-See `design/multi-project.md` for the interaction contract and verification.
+### AAP requests
 
-ADR 0010 adds a native Agents side window over the same instance registry.
-The terminal layer owns focus, paste readiness and structured lifecycle
-messages. The UI shows shared working directories. Further collision checks
-and explicit worktree creation are described in `design/multi-agent.md`.
+`initialize` advertises the methods in `valsi-proto-methods`.
 
-ADR 0013 adds the pending agent list, seen state and frame-local navigation
-history. Pi's interactive question tool uses Pi's own dialog. The only
-additional Eat event is the fixed label `blocked`. See the
-[Herdr comparison](../design/herdr-comparison.md) for the feature boundary.
+| Purpose | Methods |
+| --- | --- |
+| List, inspect and select grammars | `grammar/list`, `grammar/describe`, `grammar/detect` |
+| Add or replace a grammar | `grammar/register` |
+| Synchronize a document | `artifact/didOpen`, `artifact/didChange`, `artifact/didClose` |
+| Read the node tree and available actions | `artifact/symbols`, `artifact/capabilities` |
+| Get task context (optional) | `artifact/planContext` |
 
-[ADR 0016](adr/0016-terminal-status.md) adds per-process OSC 7501
-reports for terminals without the Pi extension. The reader passes fixed
-states and dialog labels to the same agent registry.
+Agent execution stays outside AAP.
 
-[ADR 0017](adr/0017-agent-drafts.md) keeps editable prompts in Emacs.
-Each draft targets one live instance. The terminal layer checks the
-target and paste mode immediately before handing text to Eat.
+The [cross-artifact graph](../lisp/valsi-graph.el), diagnostics,
+verification and [plan review](plan-agent.md) run in Emacs. See
+[ADR 0009](adr/0009-shared-graph-source-context.md) for adding a graph
+source and [ADR 0001](adr/0001-descriptive-grammar.md) for grammar design.
 
-[ADR 0014](adr/0014-workspace-and-ssh.md) joins working roots and named
-terminals in a compact workspace. It uses Emacs TRAMP and Eat for explicit
-SSH launches and leaves disconnected project roots untouched on refresh.
+## Projects and views
 
-ADR 0011 keeps local review threads independent of grammar detection.
-`valsi-comment-store` owns text anchors and local JSON documents.
-`valsi-comments` owns source overlays and the panel. The optional
-`valsi-comment-audio` module runs local WAV tools on demand. Explicit text
-handoff uses the existing terminal boundary.
+`valsi-project` identifies projects by canonical root and persists only
+explicitly remembered roots. `valsi-projects` shares project snapshots
+with the hub and restores each project's windows within the current
+frame. Switching projects preserves buffers and running processes.
+See the [project model](../design/multi-project.md).
 
-ADR 0012 adds viewer-specific anchors via `valsi-comment-media`. PDF Tools
-remains optional. DocView and Image mode use the same local store and panel.
-The panel uses standard Emacs display rules. Automatic artifact chrome
-respects an occupied side window.
+`valsi-agents` groups named terminals by project in the workspace.
+For [SSH projects](adr/0014-workspace-and-ssh.md), TRAMP and Eat connect
+on explicit launch. Refreshing the list leaves disconnected roots alone.
 
-[ADR 0015](adr/0015-panel-style-and-keys.md) puts presentation and key
-discovery in `valsi-view`. Panel styles stay local to Valsi buffers.
-Editing and terminal modes reserve printable keys for input.
+`valsi-view` supplies [panel styles and key help](adr/0015-panel-style-and-keys.md).
+Single-key actions belong in read-only views. Editing and terminal modes
+reserve printable keys for input.
 
-The earlier `valsi-harness`/`valsi-pi` RPC implementation and native Elisp
-agent loop remain historical/test source outside the product load graph. The
-Pi extension separates the read-only AAP artifact tool from Eat status events.
+## Agent terminals
 
-Normal agent processes receive their normal project capabilities; task
-manifests and selected artifacts provide semantic context rather than per-file
-authorization. Backend sandbox/approval behavior is authoritative. Agent
-execution remains outside AAP.
+[`valsi-terminal-agent`](../lisp/valsi-terminal-agent.el) associates each
+Eat terminal with a project and session name. Pi is the default CLI.
+Codex, Claude Code and custom programs run through the same terminal
+interface. A task's file references supply context. The CLI controls
+access to files and commands. See [ADR 0006](adr/0006-artifact-application-terminal-agents.md).
 
-## Client/server & the Agent Artifact Protocol (AAP)
+Process state tells Valsi whether an agent is running. Task state comes
+from the [Pi extension](../extensions/valsi-pi/README.md),
+[OSC 7501 reports](adr/0016-terminal-status.md) or manual input. Valsi
+keeps questions and unseen results in a [pending list](adr/0013-agent-attention.md)
+without reading terminal text. Pi's read-only AAP queries are independent
+of these status events.
 
-Valsi is the reference implementation of **AAP**, an LSP-style protocol for
-agent artifacts (ADR 0004). The current v1.0 client/server boundary runs
-in-process; a JSON-safe adapter is ready for a future JSON-RPC stdio envelope:
+[`valsi-compose`](../lisp/valsi-compose.el) keeps a [draft](adr/0017-agent-drafts.md)
+for one live process. The terminal layer checks the recipient and paste
+mode just before inserting text. The user submits the prompt in the CLI.
 
-```
-  Emacs client (valsi.el, valsi-view, transients, agent brain)
-        │  native request boundary (v1.0)
-        │  JSON-safe adapter available for future stdio
-        ▼
-  AAP server model (currently in the Emacs process)
-    ├─ valsi-proto     native request handler + JSON wire adapter
-    ├─ valsi-node      typed node model + regions  ← the transport-neutral contract
-    ├─ valsi-parse     recognizer helpers + full content parse
-    ├─ valsi-registry  grammar-plugin loader; grammar/register + hot-reload
-    ├─ grammar plugins (valsi-plan, valsi-instruction, valsi-promptfile, …)
-    └─ valsi-graph     cross-artifact link graph
-```
+## Comments
 
-- **Server model** = the editor-agnostic parse, node tree, grammar-plugin,
-  capability, and graph layers. It currently runs inside Emacs. Moving it to a
-  headless process requires only the JSON-RPC envelope and process lifecycle;
-  `valsi-proto-json-request` already enforces JSON-safe method values.
-- **Client** = Emacs, where the differentiated value lives: turning the server's
-  node model into bespoke **views** (font-lock, tabulated-list agendas/coverage,
-  node-diff review UI) and **keymaps/transients** from raw buffers — the thing
-  Emacs is uniquely good at. The buffer stays plain, editable markdown at all
-  times (liveness invariant, client-side).
-- **Agent brain** (`valsi-agent*`) is client-side and rides **MCP** / the provider
-  transport — *not* part of AAP. AAP is artifacts-only.
-
-### The node model (the contract)
-
-A typed node overlaid on the buffer: `type`, buffer `region`, `confidence`
-(`exact | loose`), the producing recognizer (provenance), props, children. Every
-node round-trips losslessly (`parse → serialize` is the identity). This structure
-is JSON-serializable and is the center of every AAP message.
-
-### AAP method groups
-
-The implemented surface is exactly `valsi-proto-methods` (advertised from
-`initialize`, normatively specified in `doc/aap-spec.md` §4):
-
-1. **Lifecycle / sync** — `initialize` (method advertisement),
-   `artifact/didOpen`, `artifact/didChange` (full-text v0 sync),
-   `artifact/didClose`.
-2. **Grammar capability (adaptable core)** — `grammar/register` (also the hot
-   reload: re-registering an id replaces it, no restart), `grammar/describe`,
-   `grammar/list`, `grammar/detect`.
-3. **Queries** — `artifact/symbols` (the node tree) and `artifact/capabilities`.
-   The **degradation ladder is expressed as per-document capability
-   advertisement**: the server reports which requests a document supports given
-   the structure its grammar actually resolved — a grammar advertising what it
-   can answer, not server incompleteness.
-4. **Reference extension** — `artifact/planContext` (provisional plan-task
-   context bundle; not part of the required set).
-
-Planned, not implemented or advertised (non-normative until specified):
-
-- **Navigation queries** — `nav/definition`, `nav/references`, `hover`,
-  `graph/resolve`.  Cross-artifact links are currently answered in-process by
-  `valsi-graph`, not through an AAP request.
-- **Diagnostics** — server→client push `artifact/publishDiagnostics`
-  (severities + code-action fixes).
-- **Edits** — `artifact/applyEdit`, a node-diff / WorkspaceEdit analog with
-  per-node accept/reject review; structure ops return edits, never mutate
-  blindly.  Today the node-diff review is client-side (`doc/aap-spec.md` §8).
-- **`grammar/reload`** as a distinct method; `grammar/register` covers it.
-
-The spec is *extracted* from this running server (`doc/aap-spec.md`),
-once two grammar genres prove adaptability — not designed up front.
-
-## Grammars are plugins
-
-Every artifact family (plan/tasks, instruction, prompt-file, memory, and the
-v1.x decision/journal/changelog/handoff families) is an AAP grammar plugin: a set
-of recognizers → node types → the requests/commands it advertises. Adding a new
-artifact type is writing and registering a grammar — the third-party on-ramp
-(a future grammar SDK).
+Comments work independently of grammar detection.
+`valsi-comment-store` stores [threads and text anchors](adr/0011-local-review-threads.md)
+in local JSON files. `valsi-comment-media` handles
+[PDF, DocView and image locations](adr/0012-document-comments.md).
+`valsi-comments` draws overlays and displays the panel using Emacs
+window rules. `valsi-comment-audio` runs local WAV tools on demand.
+Only an explicit handoff copies discussion text into an agent prompt.

@@ -1,17 +1,12 @@
 # Multi-agent terminal model
 
-The named terminal registry, Agents side window, task association,
-same-directory warning and Pi lifecycle reports are implemented in
-[ADR 0010](../doc/adr/0010-agent-control.md). [ADR 0013](../doc/adr/0013-agent-attention.md)
-adds pending questions, result acknowledgement and reversible terminal
-layouts. See the [Herdr comparison](herdr-comparison.md) for the workflow
-and remaining gaps. Repository grouping, worktree
-creation and deeper collision analysis remain design proposals.
+Valsi manages named terminal sessions, tracks task status and warns
+when agents share a directory. See [agent control](../doc/adr/0010-agent-control.md),
+[pending questions](../doc/adr/0013-agent-attention.md) and the
+[Herdr comparison](herdr-comparison.md) for the current behavior.
 
-This document refines the multi-agent direction in ADR 0006.  Valsi manages
-named terminal instances around independent agent CLIs; it does not become an
-agent runtime.  The model is deliberately small enough to fit the existing
-project hub and `valsi-terminal-agent-instance`.
+The repository grouping, worktree management and additional collision
+checks described below are proposals.
 
 ## 1. Instance record
 
@@ -182,17 +177,3 @@ chat protocol.  Those concepts may be added only when an agent backend exposes
 structured operations with defined identity, delivery, acknowledgement, and
 failure semantics.  Blindly typing into another terminal or scraping its
 screen is not such a protocol.
-
-## 7. Implementation sequence
-
-Later implementation should preserve this order:
-
-1. split logical `project-id` from execution `worktree`;
-2. expose task/status mutation commands and richer hub rows;
-3. add overlap warnings based on canonical paths;
-4. discover Git common-directory identity and changed-file intersections;
-5. add explicit worktree create/start/stop/remove flows;
-6. add persistence only if reopening named declarations proves useful.
-
-Each step must leave stock terminal use intact.  Structured orchestration is
-not a prerequisite for any step above.

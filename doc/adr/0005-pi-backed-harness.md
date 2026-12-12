@@ -43,19 +43,14 @@ Valsi embeds a pinned Pi release as a subprocess in `--mode rpc`.
 - Pi's session is authoritative. Valsi does not mirror production transcripts
   into `.valsi/sessions/`.
 
-The primary no-API-key acceptance path is OpenAI Codex authenticated with a
-ChatGPT subscription through Pi. Credentials remain exclusively in Pi's
-credential store. Pi's Claude Pro/Max login may use Anthropic extra usage and
-must not be described as included subscription quota.
+Pi owns credential storage. Provider selection and usage terms remain
+with the provider account.
 
 ## Migration and rollback
 
-The migration proceeds behind `valsi-harness-backend`: introduce and test the
-contract, implement Pi RPC, move plan dispatch, add the dashboard/policy
-extension, then change the default. Until M8 passes, selecting `native`
-restores the old in-process path and its deterministic mock provider. Removing
-native production auth or migrating old session files is a separate,
-deliberate step after M8.
+During the transition, `valsi-harness-backend` allowed switching back to
+the native implementation and its deterministic mock provider. Current
+[agent terminals](../architecture.md#agent-terminals) use the chosen CLI.
 
 ## Consequences
 
@@ -73,9 +68,6 @@ That is the right interface when the embedding application already runs on
 Node/Bun and wants to own Pi's process-level control plane. It is not a more
 direct in-process interface for Emacs: Valsi would still need a local process
 and a serialized protocol.
-
-The pinned SDK and the current integration were compared after native
-subscription login succeeded on 2026-07-30:
 
 | Concern | Stock RPC plus extension | Separate SDK host |
 |---|---|---|

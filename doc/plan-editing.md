@@ -1,15 +1,8 @@
-# Plan/tasks — structure editing & lint
+# Editing and checking plans
 
-The plan/tasks grammar (`valsi-plan`) is a **write-through** grammar: beyond
-reading and navigating a plan, Valsi edits its structure while keeping the file
-ordinary markdown. Every command below is dialect-aware where it matters and
-leaves the buffer diffable — the descriptive-grammar invariant (ADR 0001) holds:
-disabling Valsi leaves the file byte-identical, and edits change only what they
-claim to.
-
-All commands are exposed through the client keymap / `transient` (`C-c n`) and
-advertised via the capability ladder — they appear only when the resolved
-structure supports them.
+Press `C-c n m` in a plan to see the commands available for its format.
+Edits update the Markdown directly. You can undo a split, move,
+renumbering or subtree completion in one step.
 
 ## State
 
@@ -49,9 +42,7 @@ transitively depends on `A` and aborts if so.
 
 ## Lint
 
-`valsi-plan-lint` reports plan health in a `*valsi-plan-lint*` buffer. The
-structural checks are computed by the pure `valsi-plan--lint-collect` (no buffer,
-no filesystem) and cover:
+`valsi-plan-lint` reports these problems in `*valsi-plan-lint*`.
 
 - **duplicate ids**
 - **dangling deps** — a `depends on` reference to an id that does not exist
@@ -59,9 +50,6 @@ no filesystem) and cover:
 - **interior-state contradictions** — a task marked done whose effective state
   (derived from its children) is not done
 - **unknown state chars** — a checkbox char outside the recognized set
-
-On top of the pure checks, the command adds two context-dependent ones:
-
 - **missing manifest files** — a done task whose backtick path-refs no longer
   resolve on disk
 - **placeholders** — `TXXX`, `NEEDS CLARIFICATION`, `[FEATURE NAME]`
@@ -70,14 +58,5 @@ On top of the pure checks, the command adds two context-dependent ones:
 
 `valsi-plan-flymake-setup` registers a [flymake](https://www.gnu.org/software/emacs/manual/html_node/flymake/)
 backend that surfaces the same findings inline as you edit, anchored to the
-offending task line. It reuses `valsi-plan--lint-collect` and the missing-file
-check, so the batch report and the live diagnostics never drift.
-
-## Invariants
-
-- **One undo group** — `renumber`, `complete-with-children`, `split`, and
-  `move` each wrap their edits in `atomic-change-group`, so a single undo
-  reverts the whole operation.
-- **Descriptive** — no command rewrites text it did not target; the
-  `parse → serialize` identity holds across the corpus (see
-  `valsi-test-roundtrip-identity`).
+offending task line. In remote buffers, run `valsi-plan-lint` explicitly
+to check for missing files.
