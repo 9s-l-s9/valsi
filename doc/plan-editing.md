@@ -31,16 +31,14 @@ structure supports them.
 
 ### Renumbering
 
-`valsi-plan-renumber` normalizes Spec-Kit `Tnnn` ids to sequential document
-order and rewrites **every id and every `(depends on …)` reference** in a
-**single undo group** — the answer to positional-id fragility. It reads each
-original token and writes its replacement in one pass, so overlapping id spaces
-(e.g. `T009 → T002` while a `T002` already exists) never collide. Sub-ids like
-`T001.1` are matched as whole tokens and left untouched unless they are
-themselves top-level ids.
+`valsi-plan-renumber` numbers Spec-Kit tasks in document order and updates
+their `(depends on …)` references in a **single undo group**. When `T009`
+becomes `T002`, its child `T009.1` becomes `T002.1`. The command computes
+all replacements from the original ids and leaves prose and code fences intact.
 
-It **refuses on non-Spec-Kit dialects**: in Kiro-style plans the positional id
-*is* the meaning, so silently renumbering would corrupt intent.
+Widen the buffer before renumbering (`C-x n w`). A partial plan can hide ids
+and references that the command must consider together. Valsi also refuses
+to renumber other dialects, duplicate ids, or subtasks without a parent id.
 
 ### Dependencies
 

@@ -68,7 +68,8 @@ grammar activates.
 
 ### Fixed
 
-- Plan moves check dependencies across both complete subtrees.
+- Plan moves check dependencies across both complete subtrees. Renumbering
+  requires the full plan so hidden ids and references stay consistent.
 - Release checks require an unindented changelog heading with the exact
   version.
 - ADR directory discovery handles buffers without a file without a matching ADR

@@ -11,6 +11,20 @@
 (require 'ert)
 (require 'valsi-plan)
 
+(ert-deftest valsi-plan-renumber-test-refuses-narrowing ()
+  "Renumbering a single visible task must not break hidden ids or references."
+  (with-temp-buffer
+    (let ((text (concat "- [ ] T001 first\n- [ ] T002 second\n"
+                        "- [ ] T003 third (depends on T002)\n")))
+      (insert text)
+      (goto-char (point-min))
+      (forward-line)
+      (narrow-to-region (point) (line-beginning-position 2))
+      (should-error (valsi-plan-renumber) :type 'user-error)
+      (should (equal "- [ ] T002 second\n" (buffer-string)))
+      (widen)
+      (should (equal text (buffer-string))))))
+
 (ert-deftest valsi-plan-renumber-test-skips-fences-and-prose ()
   "Ids inside code fences and free prose are left untouched.
 A dotted sub-id on a task line still follows its parent (#31)."

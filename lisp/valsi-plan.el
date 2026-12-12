@@ -641,13 +641,14 @@ Like dependency lookup, duplicate ids use their first task's dependencies."
 
 (defun valsi-plan-renumber ()
   "Normalize speckit Tnnn ids to sequential document order.
-Rewrites each task's leading id and the ids in its `depends on' group
-in a single undo group; prose and code fences are left alone.  A dotted
-sub-task id (T002.1) follows its parent: only the Tnnn prefix is
-renumbered.  Refuses on non-speckit dialects (positional ids are
-meaningful there), on duplicate ids, and on sub-task ids without a
-parent task, since neither has a single consistent rewrite."
+Rewrite each task's leading id and its `depends on' references in one
+undo group.  Preserve prose and code fences.  A dotted sub-task id
+like T002.1 follows its parent and keeps its suffix.
+Refuse narrowed buffers, non-speckit dialects, duplicate ids and
+sub-task ids without a parent task."
   (interactive)
+  (when (buffer-narrowed-p)
+    (user-error "Widen the buffer before renumbering the whole plan"))
   (let* ((root (valsi-plan--buffer-tree))
          (dialect (valsi-node-prop root :dialect)))
     (unless (eq dialect 'speckit)
