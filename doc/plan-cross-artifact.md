@@ -1,15 +1,11 @@
-# Plan/tasks — cross-artifact navigation & health (rung 5)
+# Following references in a plan
 
-At rung 5 the plan grammar stops treating a `tasks.md` as an island and starts
-resolving its **outbound references** — path-refs, requirement traces, story
-tags — and reporting **health across files**. These commands need only the
-structure a plan already carries; they degrade to no-ops (and are unadvertised)
-when it is absent.
+Press `C-c n RET` on a task line to visit the referenced file,
+requirement or user story.
 
 ## Trace resolution
 
-`valsi-plan-follow-trace` (also bound as the generic `follow`) resolves the trace
-on the task line at point, trying in order:
+`valsi-plan-follow-trace` tries these references in order.
 
 1. **Backtick path-ref** — `` `app/models/user.rb:42` `` → visit the file, jump
    to the line.
@@ -32,40 +28,26 @@ remote references when requested.
 
 ## Coverage
 
-`valsi-plan-coverage` renders a **requirements ↔ tasks** table: one row per
-requirement id, the number of tasks tracing to it, and their ids. The row set is
-the union of
-
-- requirements **referenced** by tasks (from each task's `:traces`), and
-- requirements **defined** in the sibling `requirements.md`, scraped as
-  `n.m`-numbered acceptance criteria.
-
-Requirements with **zero covering tasks** are highlighted — the gap between what
-the spec asks for and what the plan schedules.
+`valsi-plan-coverage` lists the tasks that cover each requirement.
+It combines the ids cited in tasks with numbered acceptance criteria
+such as `1.2` from the adjacent `requirements.md`. Highlighted rows
+identify requirements with no tasks.
 
 ## Staleness
 
-`valsi-plan-stale-check` flags tasks whose work may have drifted from the plan:
-for each task path-ref that resolves on disk, it compares the target file's
-modification time against the plan file's. A target **newer than the plan** means
-the code moved after the task was last written — the task is *trailing its
-target* and worth review. Results appear in `*valsi-plan-stale*`.
+`valsi-plan-stale-check` lists tasks whose referenced files are newer
+than the plan in `*valsi-plan-stale*`. This check uses file modification
+times. Saving the plan clears older findings, and a fresh checkout can
+change the timestamps.
 
-This is a filesystem signal, not Git history: saving the plan clears older
-findings, and checkout or clone times do not describe when code was authored.
+## Project dashboard
 
-> Modification-time is the portable signal used by default; a git-log-based
-> variant (last-commit time per file) is a natural refinement where the tree is
-> a clean checkout.
+`valsi-plan-dashboard` lists the project's plans, including `PLAN.md`,
+`specs/*/tasks.md`, `.kiro/specs/*/tasks.md` and `.planning/*.md`. Each
+row shows the dialect, progress and number of tasks in progress. Press
+`RET` to visit the plan.
 
-## Dashboards (rung 5, cross-file)
-
-`valsi-plan-dashboard` is a `tabulated-list` agenda over **every** plan artifact
-in the project — `PLAN.md`, `specs/*/tasks.md`, `.kiro/specs/*/tasks.md`,
-`.planning/*.md` — showing each file's dialect, done/total, percent complete, and
-work-in-progress count. `RET` visits the file on the row.
-
-`valsi-plan-next-actionable` is the **agent-handoff primitive**: it jumps to the
-first open task whose dependencies are all satisfied (falling back to the first
-open task in document order below the rung). This is the query the agent
-bridge will call to pick the next task to dispatch.
+`valsi-plan-next-actionable` searches in document order for an open task
+with satisfied dependencies and no subtasks other than cancelled ones.
+To prepare a prompt for that task, see
+[Sending a plan task to an agent](plan-agent.md).

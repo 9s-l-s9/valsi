@@ -1,17 +1,10 @@
-# Instruction files — scopes, imports, sync (the degradation test)
+# Instruction files
 
-Instruction files — `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, Cursor
-`.cursor/rules/*.mdc`, GitHub Copilot `.github/instructions/*.instructions.md` —
-are the **biggest install base and the weakest inherent structure** in the whole
-artifact set. Most of the file is free prose. That makes this genre Valsi's
-sharpest degradation test: it must add real value *without requiring* any
-structure, because the file is, and must stay, ordinary markdown a plain editor
-reads unchanged. The grammar was derived from a corpus of real-world examples.
+Run `M-x valsi-instruction-effective-at-point` to see which instructions
+apply at point. Valsi shows the path through the headings and any file
+patterns in the YAML frontmatter.
 
-## Two scope axes
-
-An instruction file selects *when its rules apply* by one of two mechanisms, and
-Valsi recognizes both:
+## Scope
 
 - **Location scope** (`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`): the file's directory
   plus its `##` heading tree. Rules apply to work under that directory; deeper
@@ -34,11 +27,6 @@ Cursor's comma-separated string (`globs: "*.ts,*.tsx"`); commas inside
 `{ts,tsx}` brace patterns do not split. Trailing `# comments` are ignored and
 a quoted `alwaysApply: "true"` counts as true.
 
-`M-x valsi-instruction-effective-at-point` (also `info`/`effective` on the `C-c n`
-menu) reports the nearest-wins **heading path** at point, and — when the file is
-glob-scoped — the glob predicate the whole file applies to. This is the genre's
-headline query: *"which instructions are in force right here?"*
-
 ## Imports and links
 
 - **`@imports`** (`@./AGENTS.md`, `@~/.claude/x.md`, `@docs/architecture.md`)
@@ -51,9 +39,7 @@ headline query: *"which instructions are in force right here?"*
   tree rooted at the current file, marking `[missing]` targets and guarding
   cycles. `M-x valsi-instruction-follow` (`follow`) jumps to the `@import` or
   `[[link]]` at point.
-- **`[[links]]`** are soft cross-references (to a memory, a doc, another
-  instruction). They are recognized as node props and navigable — they do *not*
-  pull content the way `@imports` do.
+- **`[[links]]`** let you visit another document without importing it.
 
 ## Lint
 
@@ -64,15 +50,13 @@ headline query: *"which instructions are in force right here?"*
   declares no `globs`/`applyTo` and is not `alwaysApply: true`, so no tool can
   target it.
 
-The pure core (`valsi-instruction--lint-collect`) is filesystem-free over the
-tree; the on-disk import check is layered on when a directory is known.
+Valsi checks import targets when it knows the source directory.
 
-## Sync — one source, many targets
+## Sync instruction files
 
-Many projects must keep `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` saying the same
-thing for different tools. `M-x valsi-instruction-sync` treats **the current file
-as the canonical source** and mirrors it into a **managed region** of each chosen
-peer:
+Run `M-x valsi-instruction-sync` in the file you want to share. Select the
+other files that should receive its contents, such as `CLAUDE.md` and
+`GEMINI.md`. Valsi marks the shared text in each target.
 
 ```
 <!-- valsi:sync:begin (managed by valsi-instruction; do not edit inside) -->
@@ -80,20 +64,15 @@ peer:
 <!-- valsi:sync:end -->
 ```
 
-Only the managed region is rewritten — each target's own tool-specific content
-(its hand-written `@import` block, say) is preserved verbatim outside the fences.
-Sync is **surgical and idempotent**: re-running with an unchanged source is a
-byte-for-byte fixed point, and it prompts before writing each file. This is the
-"control over delegation" invariant applied to file generation — Valsi never
-silently clobbers a target. The region computation
-(`valsi-instruction--sync-region`) is a pure string function, tested without
-touching the filesystem.
+Valsi asks before writing each file. Text outside the markers stays
+intact, so you can keep tool-specific instructions there. Repeating
+the sync with an unchanged source leaves the target unchanged.
 
 Narrowing the source does not limit sync: it always uses the full buffer.
 Managed regions already imported into the source are omitted, preventing
 feedback when syncing a peer back to the original file. Nested or duplicate
-managed regions in a target are consolidated; unmatched markers stop the sync
-before any file is written. Large regions use bounded marker searches.
+managed regions in a target are consolidated. Unmatched markers stop the sync
+before any file is written.
 
 Open peers are updated through their visiting buffers. Save unsaved edits or
 revert externally changed peers before syncing; Valsi checks all selected peers
@@ -107,17 +86,3 @@ Peers that are symlinks to the source are skipped.
 scaffold and an emphasis marker, ready to fill in. Missing parent directories
 (`.cursor/rules/`, `.github/instructions/`) are created, and the title drops the
 `.instructions.md`/`.mdc`/`.md` suffix (`api.instructions.md` → `# api`).
-
-## Capability ladder (this genre)
-
-| Rung | Given | You get |
-|---|---|---|
-| 0–1 | any markdown | open, plain edit, outline, narrow-to-section |
-| 2 | emphasis markers | highlighted strong rules |
-| 3 | heading scopes | effective-instructions-at-point (nearest-wins) |
-| 4 | frontmatter globs | predicate scope: which rules apply to a file |
-| 5 | imports/links | import graph, follow, dangling-import lint |
-| 6 | a multi-file set | one-source→many-targets **sync**, **scaffold** |
-
-Nothing above rung 0 is required: a bare prose `AGENTS.md` still opens, outlines,
-and edits as plain markdown. Each rung is a bonus the structure earned.

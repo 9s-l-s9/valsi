@@ -1,11 +1,8 @@
 # Valsi user guide
 
-Use this guide to set up [Valsi](../README.md), work with agents, and
-review project documents. Run shell commands from the repository root.
-
 ## Quick start
 
-From the checkout, open the sample plan in Emacs:
+From the repository root, open the sample plan in Emacs.
 
 ```sh
 emacs -Q -L lisp -l valsi-demo.el
@@ -13,59 +10,6 @@ emacs -Q -L lisp -l valsi-demo.el
 
 On task 1.2 in [the sample plan](../examples/PLAN.md), press `C-c n t`.
 Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same demo.
-
-## Demo walkthrough
-
-The [video](demo/valsi.mp4?raw=true) follows a change to a sample Emacs Lisp
-package, `checklist.el`. The parser and the Texinfo manual live in separate
-repositories. The recording uses [Nano Emacs](https://github.com/rougier/nano-emacs),
-Markdown mode and Eat. Local scripts supply the terminal replies and status
-reports. The echo area shows each Valsi command and its keys.
-
-| Time | Keys | What happens |
-| --- | --- | --- |
-| 0:00 | `C-c n A` | Open the workspace. The parser agent changes from working to needs input. |
-| 0:05 | `SPC` | Preview the question. Should both `[x]` and `[X]` count as done? |
-| 0:09 | `RET` | Open the terminal, type “Yes, accept both.” and press Return to send. |
-| 0:17 | `C-c n b`, then `t` | After the checks pass, return to task T002 in Browse and mark it complete. |
-| 0:22 | `C-c n A`, then `n` | Return to the workspace and select the writer in `checklist-doc`. |
-| 0:25 | `E` | Draft a prompt asking the writer to document both forms in `checklist.texi`. |
-| 0:33 | `C-c C-c` | Paste the draft into the terminal and review it. |
-| 0:35 | `RET` | Send the prompt. The writer returns a Texinfo example. |
-
-## What you can do
-
-- **Work across project knowledge.** A Magit-like project hub, family dashboards
-  and a cross-artifact graph bring plans, instructions, skills and decisions
-  together. Navigate elements, follow references and find actionable tasks.
-- **Give your conventions their own tools.** Define or redefine a grammar while
-  Emacs runs. Recognizers attach structure, views, actions and keymaps to the
-  document types your project actually uses.
-- **Keep context close to the work.** Run an agent CLI in an Emacs terminal,
-  hand it explicit artifact context and use structured review views for edits.
-  The CLI owns its tools and sessions; Valsi owns the artifact workspace.
-- **Review text, PDFs and images in place.** Comment on a passage or a
-  diagram, edit a reply or leave a voice note. The source stays unchanged.
-
-## How it fits together
-
-```text
-Markdown + grammar -> structured nodes -> views, actions, keymaps
-```
-
-Grammars describe the structure they recognize. A partially matching document
-gets the functions its recognized structure supports, and unrecognized text
-remains intact. You can adopt Valsi incrementally and extend it as your project
-conventions develop.
-
-The parser, grammar registry and node model sit behind the Agent Artifact
-Protocol (AAP) boundary. The current implementation runs inside Emacs; the Emacs
-client turns that model into editable buffers, dashboards and review views.
-See the [architecture](architecture.md) for the boundaries and extension model.
-
-Valsi is for developers who treat the plans and decisions around their code as
-part of the engineering work, and enjoy building an editor environment around
-that knowledge.
 
 ## Requirements
 
@@ -127,8 +71,7 @@ recognized artifact:
 | `doc/adr/*.md`                              | decision (ADR/MADR)     |
 | `README.md`, `ARCHITECTURE.md`              | overview                |
 
-Commands live on the `C-c n` prefix and dispatch to the active
-grammar; `C-c n m` opens the menu.  The most used ones:
+Press `C-c n m` for the commands available in this file.
 
     C-c n n / p     next / previous element
     C-c n t         toggle / cycle at point
@@ -144,12 +87,10 @@ several projects or live sessions. With a single project and at most
 one session it opens the project hub. Use `C-c n A` for the workspace
 at any time with global Valsi enabled.
 
-`M-x valsi-hub` opens a Magit-like summary of the
-project's plans, instructions, skills, memories, decisions, and agent
-terminals, with single-key navigation (`n`/`p`, `TAB`, `RET`, `g`,
-`?`).  `M-x valsi-agent` runs the configured agent CLI in an Eat
-terminal; the CLI keeps its own prompt, tools, and credentials, and
-Valsi hands it artifact context rather than wrapping it.
+`M-x valsi-hub` lists the project's plans, instructions, skills, memories,
+decisions and agent terminals. Use `n` and `p` to move, `TAB` to fold a
+section, `RET` to open an item and `g` to refresh. `M-x valsi-agent` opens
+the project's agent in an Eat terminal.
 
 ### Commenting on text, PDFs and images
 
@@ -219,13 +160,13 @@ show just enough of each local path to distinguish identical names. Hover
 over the project name for the full path. Folded groups retain their
 pending count. Opening the list does not scan every repository.
 
-The workspace, Projects and the hub use small line icons. A pulse marks
-work in progress, a question mark means input is needed and a check mark
-means the work is done. Requests for input and unseen failures get the accent color.
-The pending filter and `C-c n !` still include unread results after
-questions. Each panel also has a small icon beside its title. Graphical Emacs
-can use the optional `nerd-icons` package and its font. Set
-`valsi-icon-style` to `unicode` for standard symbols or `nil` for plain
+A pulse marks work in progress, a question mark means input is needed
+and a check mark means the work is done. Requests for input and unseen
+failures get the accent color. The pending filter and `C-c n !` show
+questions first, followed by unread results.
+
+Graphical Emacs can use the optional `nerd-icons` package and its font.
+Set `valsi-icon-style` to `unicode` for standard symbols or `nil` for plain
 text before opening the views.
 
 **Answer a question while editing.** Press `C-c n !` or click the
@@ -318,7 +259,7 @@ status reports that reach Eat over SSH. Valsi does not copy the local
 Pi extension to a remote machine.
 There is no background daemon or automatic reconnection after disconnect.
 
-### Agent sessions and projects
+### Pi sessions
 
 Pi chooses its provider and model from its own configuration. Valsi passes
 `--session-id` with a stable identity for each canonical project path and agent
@@ -338,8 +279,9 @@ Explicit session options (`--session`, `--session-id`, `--continue`, `--resume`,
 `--fork`, or `--no-session`, including short forms) override Valsi's session
 selection. In particular, configuring `--continue` makes all names continue the
 project's latest session again. `--session-dir` changes the storage location
-while keeping separate identities. This uses the session CLI of Pi 0.80.6,
-the version pinned by `valsi.scm`.
+while keeping separate identities.
+
+### Switching projects
 
 `M-x valsi-projects` opens the working-project overview. Use `+` to add a
 project from Emacs's known projects (or choose another directory), `RET` to
@@ -372,10 +314,10 @@ Questions and unseen results count toward project attention. Opening
 a result through Valsi changes its label to `seen`.
 
 Use `M-x valsi-terminal-agent-set-status` to record a status manually.
-Backend adapters can call `valsi-terminal-agent-report-status` with the
-current instance. Valsi never infers status from terminal text.
-See [ADR 0010](adr/0010-agent-control.md) and
-[ADR 0013](adr/0013-agent-attention.md).
+Valsi relies on status reports from the agent and ignores terminal text
+when determining status.
+
+### Browsing a plan or document
 
 In an artifact's Browse state, use `n`/`p` to move, `t` to cycle its
 state, `A` for the next actionable task, and `G` to jump by id/name.
@@ -384,11 +326,10 @@ hub with its filter, folds, and selection preserved. `a` opens the
 agent, and `@` inserts the current artifact reference into its prompt
 for review. `SPC` shows the remaining commands.
 
-The hub and sidebar appear immediately; project counts and diagnostics refresh
-in small batches while Emacs remains available for input. Existing rows stay
-visible with a refreshing indicator until the new snapshot is ready. `g`
-requests a fresh scan. For repeatable latency measurements, including initial
-display and the longest processing turn, run `make benchmark`.
+### Refreshing the project
+
+The hub and sidebar keep the previous results visible while Valsi scans
+the project. Press `g` to start a fresh scan.
 
 Filesystem watches follow directories returned by the project backend and
 their ancestors. Newly created folders are checked against project ignore
@@ -404,32 +345,11 @@ then analyzed up to `valsi-app-max-file-bytes`; open buffers use their full
 current text. Set the detection limit to nil for grammars with signals later
 in a document.
 
-`make check` byte-compiles, runs Checkdoc, verifies package metadata and runs ERT.
+## Reference
 
-`make coverage` runs ERT with Emacs's built-in Edebug instrumentation and
-writes `coverage.json`, including per-function counts and missed source lines.
-It measures executed evaluation points, not branch coverage; subprocesses and
-external programs are outside that measurement. Coverage has no pass threshold
-and is separate from `make check`. To focus a run, set `COVERAGE_FILES` to a
-space-separated list of Lisp source paths and `TESTS` to the relevant test
-files. `COVERAGE_REPORT` changes the output path. Use `make benchmark` for
-latency measurements; ERT scale checks count work instead of imposing timing
-limits on a loaded machine.
-
-## Documentation
-
-The reference manual is `doc/valsi.texi` (`make info` builds
-`doc/valsi.info`).  Per-family references: `doc/plan-editing.md`,
-`doc/plan-cross-artifact.md`, `doc/plan-agent.md` (plan),
-`doc/instruction.md` (instruction), and `doc/promptfile.md`
-(prompt-file).  `doc/architecture.md` describes the client/server split
-over the Agent Artifact Protocol; the protocol itself is specified in
-`doc/aap-spec.md` with a conformance suite under `test/conformance/`.
-Design decisions are recorded in `doc/adr/`; design notes and
-historical working notes are under `design/`.  `CHANGELOG.md` records
-releases (Keep a Changelog) and `AGENTS.md` holds the working rules for
-contributors and agents.
-
-## License
-
-[GPL-3.0-or-later](../COPYING).
+- [Editing plans](plan-editing.md), [following references](plan-cross-artifact.md)
+  and [sending a task to an agent](plan-agent.md)
+- [Instruction files](instruction.md) and [prompt files](promptfile.md)
+- [Emacs manual for Valsi](valsi.texi) (build with `make info`)
+- [Architecture](architecture.md), [Agent Artifact Protocol](aap-spec.md)
+  and [testing](../design/qa-matrix.md)
