@@ -627,6 +627,17 @@
       (should (eq 'idle (valsi-terminal-agent-instance-status agent)))
       (valsi-agents-test--capture capture (concat "\e[200~" long "\e[201~")))))
 
+(ert-deftest valsi-agents-eat-compose-multiline ()
+  "Deliver an edited prompt to a cold PTY exactly once without Return."
+  (valsi-agents-test--pty
+    (let ((text (concat "  Prüfe α\n\t" (make-string 5500 ?x) "\n")))
+      (execute-kbd-macro (kbd "C-c n E"))
+      (should (derived-mode-p 'valsi-compose-mode))
+      (insert text)
+      (execute-kbd-macro (kbd "C-c C-c"))
+      (should (eq agent (valsi-terminal-agent-current)))
+      (valsi-agents-test--capture capture (concat "\e[200~" text "\e[201~")))))
+
 (ert-deftest valsi-agents-eat-typing-yank-and-return-to-input ()
   "Exercise actual keys, clipboard and terminal paste after scrollback."
   (valsi-agents-test--pty

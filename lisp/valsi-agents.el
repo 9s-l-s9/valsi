@@ -11,6 +11,7 @@
 ;;; Code:
 
 (require 'valsi-terminal-agent)
+(require 'valsi-compose)
 (require 'valsi-view)
 (require 'button)
 (require 'frameset)
@@ -222,7 +223,7 @@ Use it in place of the Valsi label in a header line."
      '("[ ]" "project" "n/p" "move")
      '("RET" "open" "TAB" "fold")
      '("N" "new" "SPC" "preview")
-     '("!" "next" "f" "filter")
+     '("!" "next" "E" "prompt")
      '("H" "keys" "q" "close"))
     (if target
         (valsi-agents--goto 'valsi-agent target)
@@ -541,10 +542,8 @@ Previewing a result leaves it unread."
       (valsi-agents--open agent)
     (valsi-agents-resume-project)))
 
-;;;###autoload
-(defun valsi-agents-jump ()
-  "Find a live agent across projects by name, backend, status, task or path."
-  (interactive)
+(defun valsi-agents-read (prompt)
+  "Read a live agent across projects with PROMPT, checking its identity."
   (let* ((live (seq-filter #'valsi-terminal-agent--live-p (valsi-terminal-agent-list)))
          (choices
           (mapcar
@@ -560,11 +559,25 @@ Previewing a result leaves it unread."
            live)))
     (unless choices (user-error "No live agents"))
     (let* ((completion-styles (append completion-styles '(substring)))
-           (choice (completing-read "Jump to agent: " choices nil t))
+           (choice (completing-read prompt choices nil t))
            (target (cdr (assoc choice choices))))
-      (unless target (user-error "Select a running agent"))
-      ;; A selection never starts a replacement if the process exits meanwhile.
-      (valsi-agents--visit (lambda () (valsi-terminal-agent-show target))))))
+      (unless (and target (valsi-terminal-agent--current-live-p target))
+        (user-error "Select a running agent"))
+      target)))
+
+;;;###autoload
+(defun valsi-agents-jump ()
+  "Find a live agent across projects by name, backend, status, task or path."
+  (interactive)
+  (let ((target (valsi-agents-read "Jump to agent: ")))
+    (valsi-agents--visit (lambda () (valsi-terminal-agent-show target)))))
+
+(defun valsi-agents-compose ()
+  "Edit a prompt for the selected agent without visiting its terminal."
+  (interactive)
+  (let ((agent (valsi-agents--require-agent)))
+    (valsi-agents--end-preview)
+    (valsi-compose agent)))
 
 (defun valsi-agents-new (&optional root)
   "Start a new named terminal in ROOT or the project at point."
@@ -664,6 +677,7 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
     ("P" "project details" valsi-agents-projects)]
    ["Sessions"
     ("N" "new" valsi-agents-new)
+    ("E" "edit prompt" valsi-agents-compose)
     ("s" "set status" valsi-agents-set-status)
     ("k" "stop" valsi-agents-stop)
     ("/" "find" valsi-agents-jump)
@@ -686,6 +700,7 @@ With prefix ALL, include all projects.  Use `valsi-agents-back' to return."
                        ("c" . valsi-agents-hub) ("P" . valsi-agents-projects) ("?" . valsi-agents-menu)
                        ("RET" . valsi-agents-open) ("o" . valsi-agents-split)
                        ("SPC" . valsi-agents-preview)
+                       ("E" . valsi-agents-compose) ("C-c n E" . valsi-agents-compose)
                        ("v" . valsi-agents-tile) ("b" . valsi-agents-back)
                        ("/" . valsi-agents-jump) ("f" . valsi-agents-toggle-attention)
                        ("N" . valsi-agents-new) ("k" . valsi-agents-stop)

@@ -228,6 +228,7 @@ buffers with `valsi-global-mode`.
 | `[`, `]`, `TAB` | Move between projects or fold the selected group |
 | `N`, `n`, `p` | Start a session or select the next or previous session |
 | `SPC` | Preview a live terminal. Browse with `n` / `p`, open with `RET`, dismiss with `q` or `SPC` |
+| `E` | Edit a prompt for the selected agent |
 | `RET` | Resume a project, focus a session or restart its stopped terminal |
 | `c`, `P` | Open the selected hub or the detailed Projects view |
 | `o` | Open alongside the current buffer, reusing a visible terminal |
@@ -271,6 +272,21 @@ bracketed paste before a handoff, `C-y` or a terminal paste. A timeout sends
 nothing. Check the terminal, then retry. Customize
 `valsi-terminal-agent-paste-timeout` for slower startup or set it to nil to
 disable the wait. Custom commands use Eat's ordinary paste behavior.
+
+### Draft a prompt
+
+Press `E` in the workspace or `C-c n E` in an agent terminal. From another
+buffer, `M-x valsi-compose` or `C-c n E` with global Valsi lets you choose
+a live agent across projects. Write in a regular Emacs text buffer.
+
+- `C-c C-k` hides the draft. Reopen it for the same session to resume editing.
+- `C-c C-c` pastes once and selects the terminal. Review the text and press
+  Return there to submit.
+
+Drafts live in Emacs. If the agent stops, a replacement with the same
+name starts with an empty draft. The old buffer remains available through
+`C-x b`. A reported question blocks pasting. Line breaks and tabs require
+bracketed paste so they cannot act as ordinary input keys.
 
 ### SSH projects
 

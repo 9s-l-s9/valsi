@@ -482,6 +482,15 @@ Results stay unread until you visit with @key{RET} or click the name.
 @kbd{q} or @key{SPC} ends the preview and removes its temporary split.
 Terminals that were already visible stay in place.
 
+Use @kbd{E} on an agent or @kbd{C-c n E} in its terminal to edit a prompt
+in a text buffer.  Elsewhere, @code{M-x valsi-compose} or @kbd{C-c n E}
+with global Valsi lets you choose a live agent across projects.
+@kbd{C-c C-k} hides the draft until you reopen it for that session.
+@kbd{C-c C-c} pastes the text once.  Check it in the terminal and press
+@key{RET} there to submit.  Newlines and tabs require bracketed paste.
+If the agent stops or reports a question, the draft stays in Emacs.
+Restarting an agent with the same name creates a separate draft.
+
 @kbd{!} jumps to the next agent awaiting input or review across projects.
 Use @kbd{C-c n !} from a terminal or with global Valsi for the same action.
 The pending count is clickable in mode lines displaying

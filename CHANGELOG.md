@@ -9,6 +9,10 @@ grammar activates.
 
 ### Added
 
+- Edit a prompt for a live session with `E` in the workspace or `C-c n E`
+  in its terminal. Hide the draft with `C-c C-k` or paste it with `C-c C-c`
+  for review before submission.
+
 - Preview a live agent with `SPC` in the workspace. Browse with `n` and
   `p` without marking results seen or leaving your place in the editor.
 

@@ -15,7 +15,8 @@ SRC = lisp/valsi-project.el lisp/valsi-node.el lisp/valsi-parse.el lisp/valsi-vi
       lisp/valsi-instruction.el lisp/valsi-promptfile.el lisp/valsi-memory.el \
       lisp/valsi-changelog.el lisp/valsi-decision.el lisp/valsi-overview.el \
       lisp/valsi-graph.el \
-      lisp/valsi-status.el lisp/valsi-terminal-agent.el lisp/valsi-agents.el \
+      lisp/valsi-status.el lisp/valsi-terminal-agent.el \
+      lisp/valsi-compose.el lisp/valsi-agents.el \
       lisp/valsi-comment-store.el lisp/valsi-comment-media.el \
       lisp/valsi-comments.el lisp/valsi-comment-audio.el \
       lisp/valsi-app-live-refresh.el lisp/valsi-app.el lisp/valsi-projects.el \

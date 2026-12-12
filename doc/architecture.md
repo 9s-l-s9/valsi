@@ -41,6 +41,10 @@ additional Eat event is the fixed label `blocked`. See the
 reports for terminals without the Pi extension. The reader passes fixed
 states and dialog labels to the same agent registry.
 
+[ADR 0017](adr/0017-agent-drafts.md) keeps editable prompts in Emacs.
+Each draft targets one live instance. The terminal layer checks the
+target and paste mode immediately before handing text to Eat.
+
 [ADR 0014](adr/0014-workspace-and-ssh.md) joins working roots and named
 terminals in a compact workspace. It uses Emacs TRAMP and Eat for explicit
 SSH launches and leaves disconnected project roots untouched on refresh.

@@ -34,6 +34,7 @@
 (autoload 'valsi-agents-split "valsi-agents" nil t)
 (autoload 'valsi-agents-jump "valsi-agents" nil t)
 (autoload 'valsi-agents-back "valsi-agents" nil t)
+(autoload 'valsi-compose "valsi-compose" nil t)
 (declare-function valsi-hub "valsi-app")
 (declare-function valsi-app-focus-agent "valsi-app")
 (declare-function valsi-app-focus-artifacts "valsi-app")
@@ -401,6 +402,7 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
     (define-key map (kbd "C-c n a") #'valsi-app-focus-artifacts)
     (define-key map (kbd "C-c n f") #'valsi-app-focus-agent)
     (define-key map (kbd "C-c n A") #'valsi-agents)
+    (define-key map (kbd "C-c n E") #'valsi-compose)
     (define-key map (kbd "C-c n !") #'valsi-agents-next-attention)
     (define-key map (kbd "C-c n j") #'valsi-agents-jump)
     (define-key map (kbd "C-c n b") #'valsi-agents-back)
@@ -465,6 +467,7 @@ Deliberately small: the CLI owns every printable key."
     ("s" "record task status" valsi-terminal-agent-set-status)
     ("k" "stop agent" valsi-terminal-agent-stop)]
    ["Input"
+    ("E" "edit prompt" valsi-compose)
     ("i" "resume typing" valsi-terminal-agent-input)
     ("e" "send Escape" valsi-terminal-agent-escape)]])
 
@@ -745,24 +748,42 @@ only when no NAME is requested."
                (valsi-terminal-agent--choose "Insert into agent: " instances))
           (valsi-terminal-agent--start root "primary" valsi-agent-terminal-backend)))))
 
+(defun valsi-terminal-agent-paste-prompt (instance text)
+  "Paste TEXT verbatim once into live INSTANCE without pressing Return.
+Require bracketed paste for newlines and tabs.  Refuse control characters
+that could end the paste or act as terminal commands."
+  (when (string-match-p "[\0-\10\13-\37\177-\237]" text)
+    (user-error "Prompt contains a terminal control character"))
+  (when (eq 'blocked (valsi-terminal-agent-instance-status instance))
+    (user-error "Agent needs input, answer the question before handing off"))
+  (valsi-terminal-agent-show instance)
+  (unless (bound-and-true-p eat-terminal)
+    (user-error "Agent buffer is not an active Eat terminal"))
+  (let ((terminal eat-terminal)
+        (process (get-buffer-process (current-buffer))))
+    (valsi-terminal-agent--prepare-paste)
+    ;; Waiting can run process filters, sentinels and window hooks.
+    (unless (and (eq (current-buffer) (valsi-terminal-agent-instance-buffer instance))
+                 (eq process (get-buffer-process (current-buffer)))
+                 (eq terminal eat-terminal)
+                 (valsi-terminal-agent--current-live-p instance))
+      (user-error "Agent changed while preparing the paste"))
+    (when (eq 'blocked (valsi-terminal-agent-instance-status instance))
+      (user-error "Agent needs input, answer the question before handing off"))
+    (when (and (string-match-p "[\n\t]" text)
+               (not (and (fboundp 'eat--t-term-bracketed-yank)
+                         (eat--t-term-bracketed-yank terminal))))
+      (user-error "Multiline prompts and tabs require bracketed paste"))
+    (eat-term-send-string-as-yank eat-terminal (list text))
+    instance))
+
 (defun valsi-terminal-agent-insert (text &optional name task)
   "Paste TEXT without submitting, optionally associating TASK with NAME.
 Choose between multiple live terminals when NAME is omitted."
-  (let* (;; Embedded newlines are submission keys in ordinary terminal
-         ;; programs.  Flatten at the shared boundary so review-before-submit
-         ;; remains true for every backend, not only rich prompt editors.
-         (text (string-trim
-                (replace-regexp-in-string "[[:cntrl:]]+" "  " text)))
-         (instance (valsi-terminal-agent--target name)))
-    (valsi-terminal-agent-show instance)
-    (unless (bound-and-true-p eat-terminal)
-      (user-error "Agent buffer is not an active Eat terminal"))
-    (valsi-terminal-agent--prepare-paste)
-    ;; A dialog can open during startup.  Keep explicit typing and yanking
-    ;; available for the reply, but never paste a handoff into a question.
-    (when (eq 'blocked (valsi-terminal-agent-instance-status instance))
-      (user-error "Agent needs input, answer the question before handing off"))
-    (eat-term-send-string-as-yank eat-terminal (list text))
+  (let ((instance (valsi-terminal-agent--target name)))
+    ;; Artifact handoffs remain single-line even on a plain terminal.
+    (valsi-terminal-agent-paste-prompt
+     instance (string-trim (replace-regexp-in-string "[[:cntrl:]]+" "  " text)))
     (when task
       (setf (valsi-terminal-agent-instance-task instance) task)
       (run-hooks 'valsi-terminal-agent-change-hook))
