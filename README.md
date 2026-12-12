@@ -83,6 +83,11 @@ Manually:
 
 ## Usage
 
+Valsi keeps actions, key hints and warnings visible. For extra details
+such as comment timestamps, image coordinates, release dates and project
+statistics, set `(setq valsi-show-metadata t)` and reopen the view.
+This only affects display. Saved comments retain their timestamps.
+
 `valsi-global-mode` activates the matching grammar when you visit a
 recognized artifact:
 

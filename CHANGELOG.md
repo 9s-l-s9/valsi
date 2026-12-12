@@ -57,6 +57,10 @@ grammar activates.
 
 ### Changed
 
+- Valsi hides timestamps and secondary details by default. Comments keep
+  their edit buttons beside the text. Narrow comment and agent panels wrap
+  long lines. Enable `valsi-show-metadata` for the extra details.
+
 - Project refreshes yield between small batches of file operations. Hub opens
   return immediately, keep existing rows visible while refreshing, and share
   one scan with the sidebar. Edits cancel stale work; closing the last view

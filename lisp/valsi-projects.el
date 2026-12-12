@@ -421,16 +421,20 @@ A project with a running agent must be stopped explicitly before removal."
            (add-text-properties row (point)
                                 `(valsi-row-id ,(format "agent:%s:%s" root (valsi-terminal-agent-instance-name instance))
                                   valsi-agent-name ,(valsi-terminal-agent-instance-name instance))))))
-     (let ((counts
-            (format "%s · %d attention · %d running%s%s"
-                    (if (and project (valsi-app-live-refresh--project-initialized project))
-                        (format "%d artifacts" (length recognized)) "artifacts pending")
-                    (+ (length attention) agent-attention) running
-                    (if (> (length agents) running)
-                        (format " · %d stopped" (- (length agents) running)) "")
-                    (cond (unavailable " · unavailable")
-                          ((eq status 'refreshing) " · refreshing")
-                          ((stringp status) " · scan failed") (t "")))))
+     (let* ((needs-attention (+ (length attention) agent-attention))
+            (counts
+             (concat
+              (if (and project (valsi-app-live-refresh--project-initialized project))
+                  (format "%d artifacts" (length recognized)) "artifacts pending")
+              (when (or valsi-show-metadata (> needs-attention 0))
+                (format " · %d attention" needs-attention))
+              (when (or valsi-show-metadata (> running 0))
+                (format " · %d running" running))
+              (when (> (length agents) running)
+                (format " · %d stopped" (- (length agents) running)))
+              (cond (unavailable " · unavailable")
+                    ((eq status 'refreshing) " · refreshing")
+                    ((stringp status) " · scan failed")))))
        (if (eq (valsi-app--layout) 'narrow)
            (concat "\n  " (valsi-project-label root) "\n  " counts)
          (concat counts "\n  " (valsi-project-label root))))

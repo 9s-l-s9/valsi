@@ -182,25 +182,29 @@ build metadata is ignored."
                (length (valsi-node-of-type rel 'category))
                (length (valsi-node-of-type rel 'entry))))))
 
-(defun valsi-changelog--dashboard-entries ()
-  "Return one tabulated row per release."
+(defun valsi-changelog--dashboard-entries (dates)
+  "Return one tabulated row per release, including DATES on request."
   (mapcar
    (lambda (rel)
-     (list (valsi-node-beg rel)
-           (vector (or (valsi-node-prop rel :version) "?")
-                   (or (valsi-node-prop rel :date)
-                       (if (valsi-node-prop rel :unreleased) "unreleased" "-"))
-                   (number-to-string (length (valsi-node-of-type rel 'entry))))))
+     (let ((version (or (valsi-node-prop rel :version) "?"))
+           (count (number-to-string (length (valsi-node-of-type rel 'entry)))))
+       (list (valsi-node-beg rel)
+             (if dates
+                 (vector version (or (valsi-node-prop rel :date) "–") count)
+               (vector version count)))))
    (valsi-node-of-type (valsi-tree) 'release)))
 
 (defun valsi-changelog-dashboard ()
   "Show the releases in this changelog as a table."
   (interactive)
-  (valsi-view-tabulated
-   "*Valsi changelog*"
-   [("Version" 24 t) ("Date" 16 t) ("Entries" 8 t)]
-   (valsi-changelog--dashboard-entries)
-   #'valsi-changelog--dashboard-entries))
+  ;; Refresh must use the same columns until the table is reopened.
+  (let* ((dates valsi-show-metadata)
+         (entries (lambda () (valsi-changelog--dashboard-entries dates))))
+    (valsi-view-tabulated
+     "*Valsi changelog*"
+     (if dates [("Version" 24 t) ("Date" 16 t) ("Entries" 8 t)]
+       [("Version" 24 t) ("Entries" 8 t)])
+     (funcall entries) entries)))
 
 (defun valsi-changelog-lint ()
   "Lint the changelog: SemVer order, duplicates, ISO dates, categories."

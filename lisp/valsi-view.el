@@ -43,6 +43,13 @@ When SAVE is non-nil, save the buffer as part of the same change group."
   :group 'text
   :prefix "valsi-")
 
+(defcustom valsi-show-metadata nil
+  "Show extra details such as timestamps, coordinates and summary counts.
+By default Valsi keeps these out of the way.  Navigation, actions and
+warnings remain visible.  Reopen a view after changing this setting."
+  :type 'boolean
+  :group 'valsi)
+
 (defgroup valsi-faces nil
   "Faces for Valsi artifact views."
   :group 'valsi)

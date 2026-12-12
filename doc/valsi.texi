@@ -146,6 +146,11 @@ Add @file{lisp/} to your @code{load-path} and @code{(require 'valsi)}.  Enable
 @code{valsi-global-mode} to auto-activate on markdown buffers; the per-artifact
 keymap is on @kbd{C-c n} with a @code{transient} menu on @kbd{C-c n m}.
 
+By default Valsi hides comment timestamps, image coordinates, release
+dates in tables and secondary counts.  Set @code{valsi-show-metadata}
+to @code{t} and reopen the view to include these details.  Navigation,
+actions, key hints and warnings remain available in either setting.
+
 @node Artifacts and grammars
 @chapter Artifacts and grammars
 
@@ -232,8 +237,8 @@ bullet entries beneath them.  Other headings and prose are left alone.
 
 Commands are gated on at least one release being present: next and previous
 release, an @code{info} readout of the release at point (version, date,
-category and entry counts), a releases dashboard listing version, date, and
-entry count per release, and a lint that reports releases out of
+category and entry counts), a releases dashboard listing versions and entry
+counts with an optional date column, and a lint that reports releases out of
 newest-first SemVer order (pre-releases included), duplicate versions,
 non-ISO dates, and empty or unknown categories.
 The lint only reports; it never rewrites the file.

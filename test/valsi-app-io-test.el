@@ -13,6 +13,30 @@
 (require 'valsi)
 (require 'valsi-app)
 
+(ert-deftest valsi-app-concise-headers-preserve-navigation-and-alerts ()
+  "Keep the breadcrumb and operational notices without repeating the project."
+  (with-temp-buffer
+    (let ((root "/tmp/valsi-header/")
+          (valsi-app--filter "task")
+          (valsi-app--refresh-status "Scan failed")
+          (valsi-app-dictionary-entry '("valsi pronunciation" "Definition")))
+      (dolist (valsi-app--compact '(nil t))
+        (erase-buffer)
+        (valsi-app--insert-header root nil nil nil)
+        (should (string-prefix-p "Projects / valsi-header\n" (buffer-string)))
+        (should (button-at (point-min)))
+        (should (string-search "Scan failed" (buffer-string)))
+        (should (string-search "filter: task" (buffer-string)))
+        (dolist (extra (list root "0 attention" "0 artifacts" "Definition"))
+          (should-not (string-search extra (buffer-string))))
+        (erase-buffer)
+        (let ((valsi-show-metadata t))
+          (valsi-app--insert-header root nil nil nil)
+          (should (string-search "0 artifacts" (buffer-string)))
+          (should (string-search (valsi-project-label root) (buffer-string)))
+          (unless valsi-app--compact
+            (should (string-search "Definition" (buffer-string)))))))))
+
 (ert-deftest valsi-app-io-sidebar-does-not-probe-artifact-files ()
   "Rendering thousands of entries uses memory for file identity and attention."
   (let* ((source (generate-new-buffer " *valsi-io-source*"))

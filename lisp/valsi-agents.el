@@ -11,6 +11,7 @@
 ;;; Code:
 
 (require 'valsi-terminal-agent)
+(require 'valsi-view)
 
 (defconst valsi-agents--buffer-name "*Valsi Agents*")
 (defvar-local valsi-agents--origin nil "Project from which Agents was opened.")
@@ -71,12 +72,18 @@
          (target nil))
     (erase-buffer)
     (setq valsi-agents--rows nil)
-    (insert (propertize (format " Running %d · Attention %d\n" running attention)
-                        'face (if (> attention 0) 'warning 'bold)))
+    (when (or valsi-show-metadata (> running 0) (> attention 0))
+      (insert (propertize
+               (concat (format " Running %d" running)
+                       (when (or valsi-show-metadata (> attention 0))
+                         (format " · Attention %d" attention))
+                       "\n")
+               'face (if (> attention 0) 'warning 'bold))))
     (dolist (project roots)
+      (unless (bobp) (insert "\n"))
       (let ((start (point))
             (members (cdr (assoc project groups))))
-        (insert "\n" (propertize (valsi-project-label project) 'face 'font-lock-keyword-face) "\n")
+        (insert (propertize (valsi-project-label project) 'face 'font-lock-keyword-face) "\n")
         ;; Today every instance of a project runs in the project directory.
         (when (> (seq-count #'valsi-terminal-agent--live-p members) 1)
           (insert (propertize "  ! shared working directory\n" 'face 'warning)))
@@ -92,8 +99,7 @@
                         'face 'shadow))
     (if target
         (valsi-agents--goto 'valsi-agent target)
-      (valsi-agents--goto 'valsi-root (if (member root roots) root valsi-agents--origin))
-      (forward-line 1))
+      (valsi-agents--goto 'valsi-root (if (member root roots) root valsi-agents--origin)))
     ;; Erasing the buffer resets nonselected windows' points.  Without
     ;; this, selecting the side window again jumps to the first line.
     (dolist (window (get-buffer-window-list (current-buffer) 'nomini))
@@ -205,7 +211,7 @@ Reuse its window if already displayed.  Stack windows on narrow frames."
 (define-derived-mode valsi-agents-mode special-mode "Valsi-Agents"
   "Monitor and switch between named agent terminals."
   (setq-local header-line-format " Valsi · Agents"
-              word-wrap t truncate-lines nil)
+              word-wrap t truncate-lines nil truncate-partial-width-windows nil)
   ;; In this read-only control panel keep RET, k and q usable even if
   ;; a modal editor binds them for navigation in special-mode buffers.
   (setq-local emulation-mode-map-alists

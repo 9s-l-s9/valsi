@@ -23,6 +23,7 @@
              (right (valsi-terminal-agent-instance-buffer reviewer)))
         (valsi-agents)
         (should (eq reviewer (valsi-agents--selected)))
+        (should-not (string-match-p "Attention 0" (buffer-string)))
         (should (string-match-p "shared working directory" (buffer-string)))
         (execute-kbd-macro (kbd "p o"))
         (should (eq left (current-buffer)))
@@ -32,6 +33,7 @@
         (should (eq left (current-buffer)))
         (execute-kbd-macro (kbd "C-c n A"))
         (should (eq primary (valsi-agents--selected)))
+        (should (string-match-p "Attention 1" (buffer-string)))
         (should (string-match-p "Choose a file" (buffer-string)))
         (execute-kbd-macro (kbd "n RET"))
         (should (eq right (current-buffer)))
@@ -50,6 +52,21 @@
         (should-not (valsi-terminal-agent-get root "reviewer"))
         (should (eq primary (valsi-terminal-agent-get root)))
         (should-not (string-match-p "shared working directory" (buffer-string)))))))
+
+(ert-deftest valsi-agents-empty-panel-keeps-actions ()
+  "Offer the new-agent action immediately when there is nothing to report."
+  (valsi-terminal-agent-test--with-root
+    (save-window-excursion
+      (valsi-agents root)
+      (should (equal root (valsi-agents--root)))
+      (should-not truncate-partial-width-windows)
+      (should word-wrap)
+      (should-not (string-search "Running 0" (buffer-string)))
+      (should (string-search "Start an agent" (buffer-string)))
+      (should (string-search "n/p move" (buffer-string)))
+      (let ((valsi-show-metadata t))
+        (valsi-agents-refresh)
+        (should (string-search "Running 0 · Attention 0" (buffer-string)))))))
 
 (ert-deftest valsi-agents-attention-crosses-projects-and-skips-stopped ()
   "Cycle explicit attention across projects with identical agent names."

@@ -429,16 +429,16 @@ See `valsi-enter-browse-hook'.")
 
 (defun valsi--header-line ()
   "Return the header-line string for the current artifact buffer."
-  (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
-    (concat
-     (propertize " Valsi " 'face 'valsi-id-face)
-     (propertize (format "%s " (or (plist-get d :name) "generic"))
-                 'face 'bold)
-     (propertize
-      (if (eq valsi--interaction-state 'insert)
-          "· INSERT · ESC browse · M-n menu"
-        "· BROWSE · i edit · SPC menu")
-                 'face 'shadow))))
+  (concat
+   (propertize " Valsi " 'face 'valsi-id-face)
+   (when valsi-show-metadata
+     (let ((d (and valsi--grammar (valsi-registry-describe valsi--grammar))))
+       (propertize (format "%s " (or (plist-get d :name) "generic")) 'face 'bold)))
+   (propertize
+    (if (eq valsi--interaction-state 'insert)
+        "· INSERT · ESC browse · M-n menu"
+      "· BROWSE · i edit · SPC menu")
+    'face 'shadow)))
 
 ;;;; Minor mode
 

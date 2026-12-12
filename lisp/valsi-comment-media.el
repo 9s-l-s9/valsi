@@ -125,20 +125,12 @@ A click leaves a small target around the selected point."
   (let ((place (if (equal (plist-get anchor :kind) "image")
                    "Image" (format "Page %d" (plist-get anchor :page))))
         (areas (plist-get anchor :areas)))
-    (cond
-     ((zerop (length areas)) place)
-     ((not detailed)
-      (if (equal (plist-get anchor :style) "text") place
-        (let ((box (aref areas 0)))
-          (format "%s · %.0f%%, %.0f%%" place
-                  (* 50 (+ (aref box 0) (aref box 2)))
-                  (* 50 (+ (aref box 1) (aref box 3)))))))
-     (t
+    (if (or (not detailed) (zerop (length areas))) place
       (concat place " · "
               (mapconcat (lambda (area)
                            (apply #'format "%.1f%%,%.1f%%–%.1f%%,%.1f%%"
                                   (mapcar (lambda (v) (* 100 v)) area)))
-                         areas " / "))))))
+                         areas " / ")))))
 
 (defun valsi-comment-media-clear ()
   "Restore the underlying image before the next viewer command."

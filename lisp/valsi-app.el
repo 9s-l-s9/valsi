@@ -114,7 +114,8 @@ path-specific corpus or documentation exceptions."
 (defcustom valsi-app-dictionary-entry
   '("valsi /ˈval.si/ · gismu"
     "x1 is a word meaning x2 in language x3")
-  "Dictionary-entry lines heading the full hub, or nil for a plain header.
+  "Dictionary entry for the full hub when `valsi-show-metadata' is enabled.
+Set to nil for a plain header.
 The first line reads as headword, pronunciation, and word class; the
 headword (text before the first space) is emphasized.  Any further
 lines carry the definition.  The compact sidebar always uses the plain
@@ -636,7 +637,7 @@ snapshot replaces `valsi-app--entries'."
           (insert "  State  " (format "%s\n" state)))
         (when (and dependencies (not (eq layout 'narrow)))
           (insert "  Needs  " (format "%s\n" dependencies))))
-      (when (and capabilities (eq layout 'wide))
+      (when (and valsi-show-metadata capabilities (eq layout 'wide))
         (insert "\n"
                 (propertize
                  (format "%d semantic actions\n" (length capabilities))
@@ -788,40 +789,37 @@ Diagnostics and semantic staleness count only for an open artifact."
   (sort (hash-table-keys groups)
         (lambda (a b) (string< (symbol-name a) (symbol-name b)))))
 
+(defun valsi-app--insert-dictionary-entry ()
+  "Insert the configured dictionary entry in the full hub."
+  (let* ((head (car valsi-app-dictionary-entry))
+         (split (string-search " " head)))
+    (insert (propertize (substring head 0 split) 'face 'valsi-headword-face))
+    (when split
+      (insert (propertize (substring head split) 'face 'valsi-entry-face)))
+    (dolist (line (cdr valsi-app-dictionary-entry))
+      (insert "\n" (propertize line 'face 'valsi-entry-face)))
+    (insert "\n\n")))
+
 (defun valsi-app--insert-header (root recognized markdown agents)
   "Insert the hub header for ROOT over RECOGNIZED, MARKDOWN, and AGENTS."
   (insert-text-button "Projects" 'follow-link t
                       'action (lambda (_) (valsi-projects)))
-  (insert " / " (valsi-app--project-name root) "\n\n")
-  (if (and valsi-app-dictionary-entry (not valsi-app--compact))
-      (let* ((head (car valsi-app-dictionary-entry))
-             (split (string-search " " head)))
-        (if split
-            (insert (propertize (substring head 0 split)
-                                'face 'valsi-headword-face)
-                    (propertize (substring head split)
-                                'face 'valsi-entry-face)
-                    "\n")
-          (insert (propertize head 'face 'valsi-headword-face) "\n"))
-        (when (cdr valsi-app-dictionary-entry)
-          (insert "\n")
-          (dolist (line (cdr valsi-app-dictionary-entry))
-            (insert (propertize line 'face 'valsi-entry-face) "\n")))
-        (insert "\n\n")
-        (insert (propertize (format "%s\n" (valsi-app--project-name root))
-                            'face 'bold)))
-    (insert (propertize (format "Valsi  %s\n" (valsi-app--project-name root))
-                        'face 'bold)))
-  (insert (propertize
-           (if valsi-app--compact
-               (format "%s\n%d artifacts · %d attention\n"
-                       (valsi-project-label root)
-                       (length recognized)
-                       (length (valsi-app--attention-entries recognized)))
-             (format "%s  ·  %d artifacts  ·  %d markdown  ·  %d agents\n"
-                     (abbreviate-file-name root)
-                     (length recognized) (length markdown) (length agents)))
-           'face 'valsi-state-face))
+  (insert " / " (propertize (valsi-app--project-name root) 'face 'bold 'help-echo root) "\n")
+  (when (and valsi-show-metadata valsi-app-dictionary-entry (not valsi-app--compact))
+    (valsi-app--insert-dictionary-entry))
+  (when valsi-show-metadata
+    (insert (propertize (valsi-project-label root) 'face 'valsi-state-face) "\n"))
+  (if valsi-app--compact
+      (let ((count (length (valsi-app--attention-entries recognized))))
+        (when (or valsi-show-metadata (> count 0))
+          (insert (propertize
+                   (concat (when valsi-show-metadata (format "%d artifacts · " (length recognized)))
+                           (format "%d attention\n" count))
+                   'face (if (> count 0) 'valsi-attention-face 'valsi-state-face)))))
+    (when valsi-show-metadata
+      (insert (propertize (format "%d artifacts · %d markdown · %d agents\n"
+                                  (length recognized) (length markdown) (length agents))
+                          'face 'valsi-state-face))))
   (let ((count (seq-count #'valsi-terminal-agent-attention-p agents)))
     (when (> count 0)
       (insert (propertize (format "%d agents need attention\n" count)

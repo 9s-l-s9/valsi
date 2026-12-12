@@ -159,6 +159,8 @@
                   (valsi-app-live-refresh--project-snapshot (valsi-app-live-refresh--project a))))
       (with-current-buffer overview
         (should (string-match-p "1 artifacts" (buffer-string)))
+        (should-not (string-search "0 running" (buffer-string)))
+        (should-not (string-search "0 attention" (buffer-string)))
         (valsi-projects-test--row b)
         (valsi-view-toggle-section)
         (should-not (valsi-view-section-expanded-p b t))
