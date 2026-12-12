@@ -37,6 +37,10 @@ history. Pi's interactive question tool uses Pi's own dialog. The only
 additional Eat event is the fixed label `blocked`. See the
 [Herdr comparison](../design/herdr-comparison.md) for the feature boundary.
 
+[ADR 0016](adr/0016-terminal-status.md) adds per-process OSC 7501
+reports for terminals without the Pi extension. The reader passes fixed
+states and dialog labels to the same agent registry.
+
 [ADR 0014](adr/0014-workspace-and-ssh.md) joins working roots and named
 terminals in a compact workspace. It uses Emacs TRAMP and Eat for explicit
 SSH launches and leaves disconnected project roots untouched on refresh.

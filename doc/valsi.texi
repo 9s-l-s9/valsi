@@ -433,15 +433,22 @@ remain visible.  Remote projects require explicit opening rather than automatic
 background connections.
 
 Agent process liveness is displayed as running or stopped.  Explicit reports
-can show working, needs input, ready to review, or idle.  Needs input and ready
-to review contribute to project attention.  Record a status manually with
+can show working, needs input, ready to review, failed, or idle.  Questions
+and unseen results, including failures, contribute to project attention.
+Record a status manually with
 @code{valsi-terminal-agent-set-status}.  Integrations can use the client-side
 @code{valsi-terminal-agent-report-status} function.  Pi's extension reports
 idle, working, needs input and ready to review through Eat.  Its
 @code{valsi_ask} tool asks for clarification in Pi's own dialog.  Only
-status labels reach the Emacs status handler.  Other prompts require
-explicit reports or manual status.  A settled run may have failed
-or been interrupted.  Valsi never infers status from terminal text.
+status labels reach the Emacs status handler.  A settled Pi run may have
+failed or been interrupted.
+
+Other terminals can report state through OSC 7501.  Supported versions of
+Codex and Claude Code use this terminal protocol.  An open permission or
+sign-in dialog takes priority over background work.  Read and answer it
+in the terminal.  Valsi never infers status from terminal text.  Set
+@code{valsi-terminal-agent-auto-status} to nil to disable this protocol
+for newly started terminals.
 
 @code{M-x valsi-agents} opens the workspace side window.  Press
 @kbd{A} in Projects or the hub, or @kbd{C-c n A} with global Valsi enabled.
@@ -456,8 +463,8 @@ Press @kbd{R} or click Remote to add a project via TRAMP, for example
 @file{/ssh:devbox:/srv/project/}.  The project must be recognized by
 Emacs.  For @code{ssh} and @code{sshx} terminals the CLI must be available
 on the remote host.  Use a command in the remote search path or an absolute
-path on that host.  The local Pi extension stays local.  Set remote task
-status manually.  There is no automatic session reconnection.
+path on that host.  The local Pi extension stays local.  Remote terminals
+can report status over SSH.  There is no automatic session reconnection.
 
 Use @kbd{n} and @kbd{p} to select an agent.  @key{RET} visits or restarts
 the selected agent.  @kbd{o} opens it alongside the current buffer.

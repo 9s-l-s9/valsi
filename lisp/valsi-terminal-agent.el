@@ -17,6 +17,7 @@
 (require 'subr-x)
 (require 'transient)
 (require 'valsi-project)
+(require 'valsi-status)
 (require 'valsi-view)
 
 (defvar eat-terminal)
@@ -83,6 +84,13 @@ Pi remains usable without this extension, with terminal-only capability."
   :type '(choice (const nil) file)
   :group 'valsi-terminal-agent)
 
+(defcustom valsi-terminal-agent-auto-status t
+  "Listen for OSC 7501 status reports in new Valsi terminals.
+Local Pi sessions with the Valsi extension use their own events instead.
+Programs without reports still show basic process state."
+  :type 'boolean
+  :group 'valsi-terminal-agent)
+
 (defcustom valsi-terminal-agent-auto-input t
   "Enter terminal input when a Valsi command focuses a live agent.
 When Meow is active this also enters Insert.  Ordinary Emacs window
@@ -123,7 +131,7 @@ artifact reference.  No transcript, session, or credential data belongs here."
   (and (valsi-terminal-agent--live-p instance)
        (pcase (valsi-terminal-agent-instance-status instance)
          ('blocked t)
-         ('done (not (valsi-terminal-agent-instance-seen instance))))))
+         ((or 'done 'error) (not (valsi-terminal-agent-instance-seen instance))))))
 
 (defun valsi-terminal-agent--current-live-p (instance)
   "Return non-nil if INSTANCE is still the live owner of its name."
@@ -139,6 +147,7 @@ artifact reference.  No transcript, session, or credential data belongs here."
     (pcase (valsi-terminal-agent-instance-status instance)
       ('working '("working" "nf-cod-pulse" "∿"))
       ('blocked '("needs input" "nf-md-help" "?"))
+      ('error '("failed" "nf-cod-warning" "!"))
       ('done (if (valsi-terminal-agent-instance-seen instance)
                  '("seen" "nf-cod-check_all" "✓")
                '("ready to review" "nf-cod-check" "✓")))
@@ -150,17 +159,16 @@ artifact reference.  No transcript, session, or credential data belongs here."
   (car (valsi-terminal-agent--status-display instance)))
 
 (defun valsi-terminal-agent-status-face (instance)
-  "Return the face for INSTANCE, reserving the accent for requests for input."
+  "Return the face for INSTANCE, accenting questions and new failures."
   (cond
    ((not (valsi-terminal-agent-attention-p instance)) 'valsi-state-face)
-   ((eq (valsi-terminal-agent-instance-status instance) 'blocked) 'valsi-attention-face)
+   ((memq (valsi-terminal-agent-instance-status instance) '(blocked error)) 'valsi-attention-face)
    (t 'default)))
 
 (defun valsi-terminal-agent-summary-face (instances)
-  "Accent a summary only when a live agent in INSTANCES needs input."
+  "Accent a summary for questions and new failures in INSTANCES."
   (if (seq-some (lambda (agent)
-                  (and (eq (valsi-terminal-agent-instance-status agent) 'blocked)
-                       (valsi-terminal-agent--live-p agent)))
+                  (eq (valsi-terminal-agent-status-face agent) 'valsi-attention-face))
                 instances)
       'valsi-attention-face
     'valsi-state-face))
@@ -183,10 +191,10 @@ artifact reference.  No transcript, session, or credential data belongs here."
 
 (defun valsi-terminal-agent-report-status (instance status &optional detail)
   "Report explicit STATUS and optional DETAIL for the current INSTANCE.
-STATUS is working, blocked, done, idle, or nil for unknown task state.
+STATUS is working, blocked, done, error, idle, or nil for unknown task state.
 Stale reports from a replaced instance or an exited process are rejected.
 This client-side reporting boundary is outside AAP."
-  (unless (memq status '(nil working blocked done idle))
+  (unless (memq status '(nil working blocked done error idle))
     (user-error "Unknown agent task status: %s" status))
   (unless (or (null detail) (stringp detail))
     (user-error "Agent status detail must be text"))
@@ -203,7 +211,7 @@ This client-side reporting boundary is outside AAP."
   (interactive)
   (let* ((instance (or instance (valsi-terminal-agent-current)
                        (valsi-terminal-agent--choose "Set status for: ")))
-         (status (completing-read "Task status: " '("working" "blocked" "done" "idle" "unknown") nil t)))
+         (status (completing-read "Task status: " '("working" "blocked" "done" "error" "idle" "unknown") nil t)))
     (valsi-terminal-agent-report-status
      instance (unless (equal status "unknown") (intern status)))))
 
@@ -538,7 +546,7 @@ before the CLI takes over.  Never queue a delayed send or retry a paste."
       (valsi-terminal-agent-input)))
   ;; A visit acknowledges only a completed turn.  Opening a question
   ;; never answers it, grants permission or changes a task.
-  (when (and (eq (valsi-terminal-agent-instance-status instance) 'done)
+  (when (and (memq (valsi-terminal-agent-instance-status instance) '(done error))
              (not (valsi-terminal-agent-instance-seen instance)))
     (setf (valsi-terminal-agent-instance-seen instance) t)
     (run-hooks 'valsi-terminal-agent-change-hook))
@@ -640,6 +648,15 @@ instance's display, never trigger actions or insert arbitrary text."
              instance valsi-terminal-agent--instances)
     (valsi-project-register root)
     (when-let* ((process (get-buffer-process buffer)))
+      (when (and valsi-terminal-agent-auto-status (not extension))
+        (valsi-status-watch
+         process
+         (lambda (status detail)
+           (when (and (eq process (get-buffer-process buffer))
+                      (valsi-terminal-agent--current-live-p instance)
+                      (not (and (eq status (valsi-terminal-agent-instance-status instance))
+                                (equal detail (valsi-terminal-agent-instance-detail instance)))))
+             (valsi-terminal-agent-report-status instance status detail)))))
       (add-function :after (process-sentinel process) #'valsi-terminal-agent--changed))
     (run-hooks 'valsi-terminal-agent-change-hook)
     instance))

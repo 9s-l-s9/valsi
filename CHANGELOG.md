@@ -9,6 +9,10 @@ grammar activates.
 
 ### Added
 
+- Valsi recognizes OSC 7501 status reports from agent terminals, including
+  Codex and Claude Code versions that emit them. Pending dialogs take
+  precedence over ongoing work.
+
 - Optional monochrome icons distinguish panel titles, agent questions,
   active work and results. Choose `unicode` or `nil` for `valsi-icon-style`
   to use standard symbols or plain text.

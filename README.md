@@ -206,7 +206,7 @@ pending count. Opening the list does not scan every repository.
 
 The workspace, Projects and the hub use small line icons. A pulse marks
 work in progress, a question mark means input is needed and a check mark
-means the work is done. Only requests for input get the accent color.
+means the work is done. Requests for input and unseen failures get the accent color.
 The pending filter and `C-c n !` still include unread results after
 questions. Each panel also has a small icon beside its title. Graphical Emacs
 can use the optional `nerd-icons` package and its font. Set
@@ -241,10 +241,17 @@ buffers with `valsi-global-mode`.
 
 Pi can ask for clarification with `valsi_ask`. Valsi shows **needs input**
 until the dialog closes. Visiting a completed turn marks it seen. Merely
-displaying a background tile leaves its result pending. Codex, Claude,
-custom programs and ordinary prompts without a status event require an
-explicit status report or manual marking. A reported question blocks
-artifact handoffs until the agent leaves that state.
+displaying a background tile leaves its result pending. A reported
+question blocks artifact handoffs until the agent leaves that state.
+
+Versions of Codex, Claude Code and other programs that emit
+[OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)
+report their state directly to Valsi. Permission and sign-in requests
+take priority while the dialog is open. Read the actual question in the
+terminal. Failed turns stay pending until visited. Set
+`valsi-terminal-agent-auto-status` to nil before starting a terminal to
+disable OSC 7501. Local Pi with the bundled extension uses its own events.
+Without a report, use `s` to mark status manually.
 
 Multiple live agents in one directory share the same files. The grouped
 list warns about this overlap. Use separate Git worktrees for independent
@@ -274,8 +281,8 @@ host. Eat runs the terminal there using the SSH connection.
 
 The workspace also lists disconnected projects. It never reconnects to
 update status. SSH and SSHX support terminal input, switching, tiling and
-manual status. Valsi does not copy the local Pi extension to a remote
-machine. Remote sessions therefore have no automatic Pi status events.
+status reports that reach Eat over SSH. Valsi does not copy the local
+Pi extension to a remote machine.
 There is no background daemon or automatic reconnection after disconnect.
 
 ### Agent sessions and projects
