@@ -176,10 +176,12 @@ Agent rows report `running` or `stopped` from the process. Explicit task reports
 can show `working`, `needs input`, `ready to review`, or `idle`; the middle two
 also contribute to project attention. Use `M-x valsi-terminal-agent-set-status`
 to record a status manually. Backend adapters can call
-`valsi-terminal-agent-report-status` with the current instance. Automatic
-backend task reporting is not yet connected; Valsi does not infer task state
-from terminal output. The plan and boundaries are in
-[design/multi-project.md](design/multi-project.md).
+`valsi-terminal-agent-report-status` with the current instance. The bundled
+Pi extension reports `idle` at session start, `working` during a run, and
+`ready to review` when Pi has finished processing follow-ups and retries.
+This last state says nothing about whether the task succeeded. Other agents
+use process liveness and manual reports. Valsi never infers status from
+terminal text.
 
 In an artifact's Browse state, use `n`/`p` to move, `t` to cycle its
 state, `A` for the next actionable task, and `G` to jump by id/name.

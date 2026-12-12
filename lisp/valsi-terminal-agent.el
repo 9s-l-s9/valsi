@@ -19,6 +19,7 @@
 (require 'valsi-project)
 
 (defvar eat-terminal)
+(defvar eat-message-handler-alist)
 (declare-function eat-semi-char-mode "eat")
 (declare-function eat-self-input "eat" (n &optional e))
 (declare-function eat--t-term-bracketed-yank "eat" (terminal))
@@ -70,7 +71,7 @@ When nil, `valsi-agent' asks for a command when the custom backend is selected."
   :group 'valsi-terminal-agent)
 
 (defcustom valsi-agent-pi-extension-file nil
-  "Optional path to Valsi's AAP-only Pi extension.
+  "Optional path to Valsi's Pi extension.
 When nil, look beside the installed Lisp files and then in the source tree.
 Pi remains usable without this extension, with terminal-only capability."
   :type '(choice (const nil) file)
@@ -219,7 +220,7 @@ a missing trailing slash or a symlink alias finds the same agent."
          'valsi-agent-terminal-backends))))
 
 (defun valsi-terminal-agent--pi-extension ()
-  "Return the readable AAP-only Pi extension path, or nil."
+  "Return the readable Pi extension path, or nil."
   (let* ((library (or (locate-library "valsi-terminal-agent")
                       load-file-name
                       buffer-file-name))
@@ -410,6 +411,19 @@ before the CLI takes over.  Never queue a delayed send or retry a paste."
       (valsi-terminal-agent-input)))
   instance)
 
+(defun valsi-terminal-agent--receive-status (instance &rest args)
+  "Accept one known Eat status in ARGS inside INSTANCE's own buffer.
+Treat terminal messages as advisory.  They can only update this
+instance's display, never trigger actions or insert arbitrary text."
+  (let ((status (pcase args
+                  ('("idle") 'idle)
+                  ('("working") 'working)
+                  ('("done") 'done))))
+    (when (and status
+               (eq (current-buffer) (valsi-terminal-agent-instance-buffer instance))
+               (valsi-terminal-agent--current-live-p instance))
+      (valsi-terminal-agent-report-status instance status))))
+
 (defun valsi-terminal-agent--start (root name backend)
   "Start and return agent NAME using BACKEND at ROOT."
   (setq root (valsi-project-canonical-root root))
@@ -428,6 +442,9 @@ before the CLI takes over.  Never queue a delayed send or retry a paste."
          (project-name (valsi-project-label root))
          (terminal-name (format "Valsi Agent: %s · %s" (valsi-project-label root) name))
          (default-directory root)
+         (process-environment (if extension
+                                  (cons "VALSI_EAT_STATUS=1" process-environment)
+                                process-environment))
          (buffer
           (apply (symbol-function 'eat-make)
                  terminal-name program nil arguments))
@@ -447,6 +464,12 @@ before the CLI takes over.  Never queue a delayed send or retry a paste."
       (setq-local valsi-project-root root)
       (setq-local valsi-terminal-agent--await-paste
                   (and (derived-mode-p 'eat-mode) (memq backend '(pi claude codex))))
+      (when (and extension (boundp 'eat-message-handler-alist))
+        (setq-local eat-message-handler-alist
+                    (cons (cons "valsi-status"
+                                (apply-partially #'valsi-terminal-agent--receive-status
+                                                 instance))
+                          eat-message-handler-alist)))
       (setq-local header-line-format
                   `(" Valsi AGENT · "
                     ,(string-replace "%" "%%" name)

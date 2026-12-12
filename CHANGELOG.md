@@ -9,6 +9,7 @@ grammar activates.
 
 ### Added
 
+- Pi sends lifecycle updates through Eat.
 - Plan handoffs label the receiving agent with the task reference.
 
 - Optional `make coverage` reports execution points and missed lines using

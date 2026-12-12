@@ -57,6 +57,25 @@
         (should (eq 'codex (valsi-terminal-agent-instance-backend
                             (valsi-terminal-agent-get root "docs"))))))))
 
+(ert-deftest valsi-agents-status-is-local-and-advisory ()
+  "Accept fixed Pi states and ignore malformed or misdirected reports."
+  (valsi-terminal-agent-test--with-root
+    (let ((a (valsi-terminal-agent--start root "primary" 'pi))
+          (b (valsi-terminal-agent--start root "other" 'pi)))
+      (with-current-buffer (valsi-terminal-agent-instance-buffer a)
+        (valsi-terminal-agent--receive-status a "working")
+        (should (eq 'working (valsi-terminal-agent-instance-status a)))
+        (valsi-terminal-agent--receive-status b "done")
+        (valsi-terminal-agent--receive-status a "done" "extra")
+        (valsi-terminal-agent--receive-status a "unknown")
+        (should (eq 'working (valsi-terminal-agent-instance-status a)))
+        (should-not (valsi-terminal-agent-instance-status b))
+        (valsi-terminal-agent--receive-status a "done")
+        (should (valsi-terminal-agent-attention-p a))
+        (delete-process (get-buffer-process (current-buffer)))
+        (valsi-terminal-agent--receive-status a "idle")
+        (should (eq 'done (valsi-terminal-agent-instance-status a)))))))
+
 (defmacro valsi-agents-test--pty (&rest body)
   "Run BODY in a real agent terminal with a delayed local input recorder."
   (declare (indent 0))
@@ -109,11 +128,12 @@
       (should (= (length bytes) (buffer-size)))
       (should (equal bytes (buffer-string))))))
 
-(ert-deftest valsi-agents-eat-cold-paste ()
+(ert-deftest valsi-agents-eat-cold-paste-and-status ()
   "A paste over 4095 bytes reaches a real PTY once, bracketed and complete."
   (valsi-agents-test--pty
     (let ((long (concat "START " (make-string 5500 ?x) " END")))
       (valsi-terminal-agent-insert long)
+      (should (eq 'idle (valsi-terminal-agent-instance-status agent)))
       (valsi-agents-test--capture capture (concat "\e[200~" long "\e[201~")))))
 
 (ert-deftest valsi-agents-eat-typing-yank-and-return-to-input ()

@@ -356,9 +356,10 @@ background connections.
 Agent process liveness is displayed as running or stopped.  Explicit reports
 can show working, needs input, ready to review, or idle.  Needs input and ready
 to review contribute to project attention.  Record a status manually with
-@code{valsi-terminal-agent-set-status}; integrations can use the client-side
-@code{valsi-terminal-agent-report-status} function.  Backend task reporting is
-not automatically connected, and no status is inferred from terminal text.
+@code{valsi-terminal-agent-set-status}.  Integrations can use the client-side
+@code{valsi-terminal-agent-report-status} function.  Pi's extension reports
+idle, working and ready to review through Eat.  A settled run may have failed
+or been interrupted.  Valsi never infers status from terminal text.
 
 The contextual artifact sidebar shows the current semantic node and at most
 four direct actions.  It is automatically suppressed when showing it would

@@ -2,8 +2,10 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerAAPTools } from "./aap.ts";
+import { registerTerminalStatus } from "./status.mjs";
 
-/** Add only Valsi's semantic artifact tool to stock Pi. */
+/** Add artifact tools and optional terminal status to Pi. */
 export default function valsiArtifacts(pi: ExtensionAPI) {
 	registerAAPTools(pi);
+	registerTerminalStatus(pi);
 }
