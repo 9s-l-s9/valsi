@@ -158,7 +158,7 @@
       (should (eq (buffer-local-value 'valsi-app--entries hub)
                   (valsi-app-live-refresh--project-snapshot (valsi-app-live-refresh--project a))))
       (with-current-buffer overview
-        (should (string-match-p "1 artifacts" (buffer-string)))
+        (should (string-match-p "1 artifact\\>" (buffer-string)))
         (should-not (string-search "0 running" (buffer-string)))
         (should-not (string-search "0 attention" (buffer-string)))
         (valsi-projects-test--row b)
@@ -467,7 +467,7 @@
       (valsi-projects--resized (selected-frame))
       (should (eq 'wide valsi-projects--layout))
       (should (equal b (valsi-projects--selected-root)))
-      (should (string-match-p "app  1 artifacts" (buffer-string))))
+      (should (string-match-p "app  1 artifact\\>" (buffer-string))))
     (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 80)))
       (valsi-projects--resized (selected-frame))
       (should (eq 'narrow valsi-projects--layout))

@@ -44,7 +44,7 @@
   "Keep the task and button in the one agent row, even on narrow frames."
   (valsi-terminal-agent-test--with-root
     (let ((agent (valsi-terminal-agent--start root "review-session" 'pi)))
-      (valsi-terminal-agent-report-status agent 'blocked)
+      (valsi-terminal-agent-report-status agent 'blocked "Which\nbranch?")
       (setf (valsi-terminal-agent-instance-task agent) "Task 42")
       (with-temp-buffer
         (valsi-app-mode)
@@ -58,7 +58,13 @@
           (should (button-at (1- (point))))
           (search-forward "needs input")
           (should (eq (get-text-property (1- (point)) 'face) 'valsi-attention-face))
-          (search-forward "Task 42")
+          (let ((button (button-at (1- (point)))))
+            (search-forward "Which branch?")
+            (should (equal (button-get button 'valsi-agent-name) "review-session"))
+            (should (= (button-start button) (button-start (button-at (1- (point))))))
+            (search-forward "Task 42")
+            (should (= (button-start button) (button-start (button-at (1- (point))))))
+            (should (eq (get-text-property (1- (point)) 'face) 'valsi-state-face)))
           (puthash 'agents nil valsi-view-section-state)
           (valsi-app--render)
           (should (string-search "1 pending" (buffer-string)))

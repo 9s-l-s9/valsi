@@ -988,6 +988,8 @@ interior-state contradictions."
                          (list :file "/tmp/rules.md" :state "open"
                                :buffer (current-buffer) :warnings 2))))
       (valsi-app--insert-attention-section entries "/tmp/" 'wide)
+      (should (= (how-many "warning" (point-min) (point-max)) 1))
+      (should (string-search "2 warnings" (buffer-string)))
       (goto-char (point-min))
       (dolist (entry entries)
         (let ((file (plist-get entry :file)))

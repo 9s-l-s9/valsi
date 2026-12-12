@@ -393,7 +393,8 @@ A project with a running agent must be stopped explicitly before removal."
          (let ((row (point)) (file (plist-get entry :file)))
            (insert "  ")
            (insert-text-button
-            (concat (valsi-app--state-label (valsi-app--attention-reason entry))
+            (concat (valsi-app--state-label (valsi-app--attention-reason entry)
+                                            (plist-get entry :warnings))
                     " · " (file-relative-name file root))
             'follow-link t 'valsi-root root 'valsi-file file 'action #'valsi-projects--visit-file)
            (insert "\n")
@@ -406,8 +407,10 @@ A project with a running agent must be stopped explicitly before removal."
                                'valsi-buffer (valsi-terminal-agent-instance-buffer instance)
                                'valsi-agent-name (valsi-terminal-agent-instance-name instance)
                                'action #'valsi-projects--visit-agent)
-           (insert " · " (valsi-terminal-agent-status-text instance)
-                   " · " (symbol-name (valsi-terminal-agent-instance-backend instance)))
+           (insert " · " (valsi-terminal-agent-status-text instance))
+           (when valsi-show-metadata
+             (insert " · " (propertize (symbol-name (valsi-terminal-agent-instance-backend instance))
+                                       'face 'valsi-state-face)))
            (when-let* (((valsi-terminal-agent--live-p instance))
                        (detail (valsi-terminal-agent-instance-detail instance)))
              (insert " · " detail))
@@ -421,7 +424,7 @@ A project with a running agent must be stopped explicitly before removal."
             (counts
              (concat
               (if (and project (valsi-app-live-refresh--project-initialized project))
-                  (format "%d artifacts" (length recognized)) "artifacts pending")
+                  (valsi-app--count-label (length recognized) "artifact") "artifacts pending")
               (when (or valsi-show-metadata (> needs-attention 0))
                 (let ((count (format " · %d attention" needs-attention)))
                   (if (valsi-view-section-expanded-p root t) count

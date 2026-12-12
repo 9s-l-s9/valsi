@@ -126,6 +126,24 @@
     (should (equal (get-text-property (point) 'valsi-section-id) "family:plan"))
     (should (search-forward "PLAN.md" nil t))))
 
+(ert-deftest valsi-app-hub-keeps-task-counts-distinct-from-file-state ()
+  "An open plan shows its task summary.  Folded headings retain counts."
+  (with-temp-buffer
+    (valsi-app-mode)
+    (setq valsi-app--root default-directory
+          valsi-app--entries (list (list :file (expand-file-name "PLAN.md")
+                                         :grammar 'plan :state "open" :summary "2 open")))
+    (valsi-app--render)
+    (should (string-search "PLAN.md  2 open" (buffer-string)))
+    (should-not (string-search "Artifacts  1 file" (buffer-string)))
+    (puthash 'artifacts nil valsi-view-section-state)
+    (valsi-app--render)
+    (should (string-search "Artifacts  1 file\n" (buffer-string)))
+    (let ((valsi-show-metadata t))
+      (valsi-app--render)
+      (should (string-search "Overview  1 family\n" (buffer-string)))
+      (should (string-search "PLAN.md  open  2 open" (buffer-string))))))
+
 (ert-deftest valsi-app-hub-orders-and-hides-empty-sections ()
   "The project hub uses the planned hierarchy without empty noise."
   (with-temp-buffer
