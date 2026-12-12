@@ -1,6 +1,12 @@
-# Valsi
+# valsi
 
-**Keep your coding agents and Markdown plans side by side in Emacs.**
+*Lojban · [/ˈvalsi/](https://www.lojban.org/publications/reference_grammar/chapter3.html.en) · [word](https://vlasisku.lojban.org/valsi)*
+
+Keep your coding agents and Markdown plans side by side in Emacs.
+
+[![Emacs Lisp](https://img.shields.io/badge/core-Emacs_Lisp-555555?style=flat-square)](lisp/valsi.el)
+[![Markdown](https://img.shields.io/badge/artifacts-Markdown-555555?style=flat-square)](doc/guide.md#usage)
+[![GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-555555?style=flat-square)](COPYING)
 
 When one agent needs a decision and another finishes a task, Valsi shows
 both in a single workspace across repositories. Preview the question,
@@ -42,5 +48,3 @@ and run `make check` before committing. For Pi changes, also run
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) for grammars,
 [LSP](https://microsoft.github.io/language-server-protocol/) for the editor
 protocol and [Herdr](https://github.com/herdrdev/herdr) for managing agents.
-
-*Valsi means [word](https://vlasisku.lojban.org/valsi) in Lojban.* · [GPL-3.0-or-later](COPYING)
