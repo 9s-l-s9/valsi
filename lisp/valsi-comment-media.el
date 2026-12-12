@@ -149,11 +149,13 @@ A click leaves a small target around the selected point."
       (let ((svg (svg-create (car size) (cdr size))))
         (svg-embed svg (or data file) (format "image/%s" type) data
                    :width (car size) :height (cdr size))
-        (svg-rectangle svg (nth 0 box) (nth 1 box)
-                       (max 2 (- (nth 2 box) (nth 0 box)))
-                       (max 2 (- (nth 3 box) (nth 1 box)))
-                       :fill "#ffbf00" :fill-opacity 0.22
-                       :stroke "#e36a00" :stroke-width 3)
+        ;; A light outer stroke and dark inner stroke remain visible on
+        ;; either background without tinting the selected pixels.
+        (dolist (stroke '(("#ffffff" . 4) ("#151515" . 2)))
+          (svg-rectangle svg (nth 0 box) (nth 1 box)
+                         (max 2 (- (nth 2 box) (nth 0 box)))
+                         (max 2 (- (nth 3 box) (nth 1 box)))
+                         :fill "none" :stroke (car stroke) :stroke-width (cdr stroke)))
         (let ((image (svg-image svg :scale 1))
               (ov (make-overlay (point-min) (point-max))))
           (setq valsi-comment-media--highlight ov)

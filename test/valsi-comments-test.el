@@ -216,9 +216,32 @@
            (marker (overlay-get ov 'after-string))
            (map (get-text-property 1 'keymap marker))
            (pos (list (selected-window) (overlay-end ov) '(0 . 0) 0 (cons marker 1))))
+      (should (eq (overlay-get ov 'face) 'valsi-comment-face))
+      (should (eq (get-text-property 1 'face marker) 'valsi-state-face))
       (funcall (lookup-key map [mouse-1]) (list 'mouse-1 pos))
       (should (derived-mode-p 'valsi-comments-panel-mode))
       (should (= 1 (valsi-comments--selected))))))
+
+(ert-deftest valsi-comments-picture-outline-leaves-the-selection-clear ()
+  "Draw contrasting outlines without changing the image or filling the box."
+  (require 'svg)
+  (with-temp-buffer
+    (insert "image")
+    (let (strokes)
+      (cl-letf (((symbol-function 'image-type-available-p) (lambda (_) t))
+                ((symbol-function 'svg-embed) #'ignore)
+                ((symbol-function 'svg-image) (lambda (&rest _) "preview"))
+                ((symbol-function 'svg-rectangle)
+                 (lambda (_ x y w h &rest props)
+                   (should (equal (list x y w h) '(5 8 15 22)))
+                   (should (equal (plist-get props :fill) "none"))
+                   (push (plist-get props :stroke) strokes))))
+        (valsi-comment-media--outline '(image :type png :data "sample")
+                                      '(40 . 50) '(5 8 20 30))
+        (should (= (length (delete-dups strokes)) 2))
+        (valsi-comment-media-clear)
+        (should-not (overlays-in (point-min) (point-max)))
+        (should (equal (buffer-string) "image"))))))
 
 (ert-deftest valsi-comments-narrowing-preserves-hidden-content ()
   "Anchors refer to the full source and leave restrictions intact."

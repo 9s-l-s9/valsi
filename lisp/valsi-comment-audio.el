@@ -26,7 +26,7 @@ The last argument is the absolute file name.  No shell is involved."
 (defvar valsi-comment-audio--recording nil "Current recording process.")
 (defvar valsi-comment-audio--player nil "Current playback process.")
 (defconst valsi-comment-audio--indicator
-  (propertize " REC · C-c n v " 'face 'error))
+  (propertize " REC · C-c n v " 'face 'valsi-attention-face))
 
 (defun valsi-comment-audio--command (command file)
   "Build COMMAND with FILE as a single argument for local execution."

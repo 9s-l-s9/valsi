@@ -24,7 +24,7 @@
 (autoload 'valsi-comment-play "valsi-comment-audio" nil t)
 
 (defface valsi-comment-face
-  '((t :inherit highlight :underline t))
+  '((t :inherit valsi-current-row-face :extend nil :underline t))
   "Text with an open comment."
   :group 'valsi-comments)
 
@@ -94,7 +94,7 @@ Rules in `display-buffer-alist' can route it to a shared side window."
     (unless (eq ov marker) (overlay-put ov 'valsi-marker marker))
     (overlay-put marker 'after-string
                  (propertize (format " [#%d]" id)
-                             'face 'font-lock-comment-face
+                             'face 'valsi-state-face
                              'valsi-thread id 'help-echo preview
                              'keymap valsi-comments--marker-map
                              'mouse-face 'highlight 'pointer 'hand))))

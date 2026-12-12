@@ -440,8 +440,8 @@ See `valsi-enter-browse-hook'.")
    (let ((editing (eq valsi--interaction-state 'insert)))
      (concat (propertize (if editing "· INSERT" "· BROWSE") 'face 'valsi-section-face)
              (when valsi-show-key-hints
-               (propertize (if editing " · ESC browse · M-n menu · C-c n h keys"
-                             " · i edit · SPC menu · H keys")
+               (propertize (if editing " · ESC browse · C-c n h keys"
+                             " · i edit · H keys")
                            'face 'valsi-state-face))))))
 
 ;;;; Minor mode
