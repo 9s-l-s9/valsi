@@ -54,6 +54,19 @@
         (fundamental-mode)
         (should (equal face-remapping-alist base))))))
 
+(ert-deftest valsi-view-panel-icons-keep-the-view-name ()
+  "Only the repeated label changes, even on a narrow panel."
+  (cl-letf (((symbol-function 'char-displayable-p) (lambda (_) t)))
+    (dolist (style '(unicode nil))
+      (let ((valsi-icon-style style))
+        (with-temp-buffer
+          (valsi-comments-panel-mode)
+          (should (equal (substring-no-properties header-line-format)
+                         " Valsi   Comments"))
+          (should (equal (get-text-property 1 'display header-line-format)
+                         (and style "✎")))
+          (should-not (get-text-property 9 'display header-line-format)))))))
+
 (ert-deftest valsi-view-keys-respect-local-maps-and-context ()
   "Describe effective actions, including different hub and sidebar keys."
   (with-temp-buffer

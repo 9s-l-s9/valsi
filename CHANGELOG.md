@@ -9,6 +9,10 @@ grammar activates.
 
 ### Added
 
+- Optional monochrome icons distinguish panel titles, agent questions,
+  active work and results. Choose `unicode` or `nil` for `valsi-icon-style`
+  to use standard symbols or plain text.
+
 - A contextual key list on `H` in Valsi panels and Browse, or `C-c n h`
   while editing and in terminals. Click a row to read its documentation.
 

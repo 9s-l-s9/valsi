@@ -21,6 +21,11 @@ table column headings and limit styling in documents and terminals to
 Valsi's own headers, annotations and grammar faces. Leave theme selection,
 font families and window decoration to Emacs.
 
+Use display properties for panel and session icons so searching and
+copying retain the original text. Load `nerd-icons` only on demand
+on graphical frames. A Unicode marker or the original text covers
+missing fonts and unsupported symbols.
+
 Use `H` for direct help in read-only views and `C-c n h` for editing and
 terminal input. Build the full reference on demand. Check each candidate
 against the effective binding in the source buffer before showing it.

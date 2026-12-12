@@ -160,6 +160,13 @@ to toggle short legends and header hints across open views.  Customize
 Use @kbd{M-x customize-group RET valsi-faces} to adjust the appearance
 of headings, actions, keys and attention markers.
 
+@code{valsi-icon-style} defaults to @code{auto}.  Panel headers and
+session rows use @code{nerd-icons} on graphical frames when the package,
+font and glyph are available.  Otherwise Valsi uses a Unicode symbol
+or the original text.  Set the option to @code{unicode} to skip the
+optional package or @code{nil} to keep plain labels.  Session status
+remains readable as text in every style.
+
 By default Valsi hides comment timestamps, image coordinates, release
 dates in tables and secondary counts.  Set @code{valsi-show-metadata}
 to @code{t} and reopen the view to include these details.  Navigation,

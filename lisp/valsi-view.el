@@ -235,6 +235,29 @@ when no standard character suggests the same action."
   "Return the common label for Valsi headers."
   (propertize " Valsi " 'face 'valsi-title-face))
 
+(defconst valsi-view--panel-icons
+  '((valsi-agents-mode           "nf-md-view_grid_outline"        "▦")
+    (valsi-app-mode              "nf-md-folder_outline"           "⌂")
+    (valsi-projects-mode         "nf-md-folder_multiple_outline"  "▥")
+    (valsi-comments-panel-mode   "nf-md-comment_text_outline"     "✎")
+    (valsi-plan-review-mode      "nf-md-file_check_outline"       "✓")
+    (valsi-outline-mode          "nf-md-file_tree_outline"        "≡")
+    (valsi-view-list-mode        "nf-md-view_dashboard_outline"   "▤")
+    (valsi-app-command-rail-mode "nf-md-keyboard_outline"         "⌨")
+    (valsi-keys-mode             "nf-md-keyboard_outline"         "⌨")
+    (special-mode                "nf-md-file_search_outline"      "≡"))
+  "Mode, Nerd Font icon and Unicode alternative for each Valsi panel.")
+
+(defun valsi-view--panel-title ()
+  "Use the panel icon in place of the repeated Valsi label."
+  (if-let* ((icon (alist-get major-mode valsi-view--panel-icons)))
+      (let ((pad (propertize " " 'face 'valsi-title-face)))
+        (concat pad (propertize (valsi-view-icon (car icon) (cadr icon)
+                                                "Valsi" 'valsi-title-face)
+                                'help-echo "Valsi")
+                pad))
+    (valsi-view-title)))
+
 (defun valsi-view-setup-panel (&optional title)
   "Style a Valsi-owned panel and optionally install its TITLE.
 Keep table column headers, document fonts and terminal metrics intact."
@@ -245,7 +268,7 @@ Keep table column headers, document fonts and terminal metrics intact."
               valsi-view--panel (or title "Dashboard"))
   (when title
     (setq-local header-line-format
-                (concat (valsi-view-title) "  "
+                (concat (valsi-view--panel-title) "  "
                         (propertize title 'face 'valsi-section-face)))))
 
 ;;;; Short legends
