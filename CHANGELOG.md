@@ -9,6 +9,8 @@ grammar activates.
 
 ### Added
 
+- Run agent terminals on SSH hosts through Emacs TRAMP.
+
 - The `valsi-agents` panel groups terminals by project, warns about shared
   directories and offers clickable rows, a pending filter and tiled terminals.
   Jump to any agent with `C-c n j`, visit pending questions with `C-c n !`

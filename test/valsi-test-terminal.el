@@ -21,6 +21,7 @@
           (valsi-project-file nil)
           (valsi-project--loaded t)
           (valsi-project--roots nil)
+          (valsi-project--saved-roots nil)
           (valsi-project-change-hook nil)
           (valsi-terminal-agent-change-hook nil)
           (valsi-terminal-agent--instances (make-hash-table :test #'equal)))

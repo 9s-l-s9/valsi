@@ -228,6 +228,20 @@ nothing. Check the terminal, then retry. Customize
 `valsi-terminal-agent-paste-timeout` for slower startup or set it to nil to
 disable the wait. Custom commands use Eat's ordinary paste behavior.
 
+### SSH projects
+
+Open a remote project through Emacs TRAMP, for example
+`/ssh:devbox:/srv/project/`. Use `M-x valsi-agent` from that project.
+The remote host needs the agent CLI on
+TRAMP's executable search path, or a configured absolute path on that
+host. Eat runs the terminal there using the SSH connection.
+
+The workspace also lists disconnected projects. It never reconnects to
+update status. SSH and SSHX support terminal input, switching, tiling and
+manual status. Valsi does not copy the local Pi extension to a remote
+machine. Remote sessions therefore have no automatic Pi status events.
+There is no background daemon or automatic reconnection after disconnect.
+
 ### Agent sessions and projects
 
 Pi chooses its provider and model from its own configuration. Valsi passes

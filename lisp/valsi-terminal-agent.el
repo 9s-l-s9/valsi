@@ -186,9 +186,11 @@ This client-side reporting boundary is outside AAP."
 
 (defun valsi-terminal-agent--key (root name)
   "Return registry key for ROOT and agent NAME.
-ROOT uses the same canonical identity as `valsi-terminal-agent--start', so
-a missing trailing slash or a symlink alias finds the same agent."
-  (cons (valsi-project-canonical-root root) name))
+Resolve local aliases.  Remote roots have already been resolved on launch.
+Looking up an existing terminal must never reconnect to its host."
+  (cons (if (file-remote-p root) (file-name-as-directory root)
+          (valsi-project-canonical-root root))
+        name))
 
 (defun valsi-terminal-agent--backend (backend)
   "Return declaration for BACKEND, or signal a user error."
@@ -220,11 +222,18 @@ a missing trailing slash or a symlink alias finds the same agent."
     (list :program program :arguments (cdr parts) :capability 'terminal)))
 
 (defun valsi-terminal-agent--ensure-program (program backend)
-  "Return executable PROGRAM or explain how to configure BACKEND."
+  "Resolve PROGRAM for BACKEND on the host of `default-directory'."
   (or (and program
-           (if (file-name-absolute-p program)
-               (and (file-executable-p program) program)
-             (executable-find program)))
+           (let ((remote (file-remote-p default-directory)))
+             (cond
+              ((file-remote-p program)
+               (user-error "Use a program name or an absolute path on the project host"))
+              ((file-name-absolute-p program)
+               (and (file-executable-p (concat remote program)) program))
+              (remote
+               (when-let* ((found (executable-find program t)))
+                 (file-local-name found)))
+              (t (executable-find program)))))
       (user-error
        "Cannot find `%s' for Valsi backend %s; install it or customize `%s'"
        program backend
@@ -276,7 +285,8 @@ Pi owns session storage and resumes the exact ID, creating it when absent."
     (append arguments
             (and root name
                  (valsi-terminal-agent--pi-session-arguments root name arguments))
-            (when-let* ((extension (valsi-terminal-agent--pi-extension)))
+            (when-let* (((not (and root (file-remote-p root))))
+                        (extension (valsi-terminal-agent--pi-extension)))
               (list "--extension" extension)))))
 
 (defvar valsi-terminal-agent-mode-map
@@ -457,25 +467,37 @@ instance's display, never trigger actions or insert arbitrary text."
 
 (defun valsi-terminal-agent--start (root name backend)
   "Start and return agent NAME using BACKEND at ROOT."
+  (when (and (file-remote-p root)
+             (not (member (file-remote-p root 'method) '("ssh" "sshx"))))
+    (user-error "Remote terminals require an ssh or sshx project"))
   (setq root (valsi-project-canonical-root root))
+  (when (valsi-terminal-agent-get root name)
+    (user-error "Agent %s is already running in this project" name))
   (valsi-terminal-agent--eat)
-  (let* ((decl (cdr (valsi-terminal-agent--backend backend)))
+  (let* ((default-directory root)
+         (decl (cdr (valsi-terminal-agent--backend backend)))
          (decl (if (eq backend 'custom)
                    (valsi-terminal-agent--custom-command)
                  decl))
          (program (valsi-terminal-agent--ensure-program
                    (plist-get decl :program) backend))
-         (extension (and (eq backend 'pi)
+         (extension (and (eq backend 'pi) (not (file-remote-p root))
                          (valsi-terminal-agent--pi-extension)))
          (arguments
           (valsi-terminal-agent--command-arguments
            backend (copy-sequence (plist-get decl :arguments)) root name))
          (project-name (valsi-project-label root))
-         (terminal-name (format "Valsi Agent: %s · %s" (valsi-project-label root) name))
-         (default-directory root)
+         (terminal-name (format "Valsi Agent: %s · %s" project-name name))
          (process-environment (if extension
                                   (cons "VALSI_EAT_STATUS=1" process-environment)
                                 process-environment))
+         ;; Eat uses the target buffer's directory for make-process with
+         ;; :file-handler t.  A stopped terminal may have changed directory.
+         (old (get-buffer (concat "*" terminal-name "*")))
+         (_ (when old
+              (when (process-live-p (get-buffer-process old))
+                (user-error "Terminal buffer %s is already in use" terminal-name))
+              (with-current-buffer old (setq-local default-directory root))))
          (buffer
           (apply (symbol-function 'eat-make)
                  terminal-name program nil arguments))

@@ -82,15 +82,30 @@ Use it in place of the Valsi label in a header line."
 
 (defun valsi-agents--label (root roots)
   "Shorten ROOT when its name is unambiguous among ROOTS."
-  (let ((name (valsi-terminal-agent--project-name root)))
+  (let* ((host (file-remote-p root 'host))
+         (name (valsi-terminal-agent--project-name root))
+         (others (seq-filter (lambda (other)
+                               (and (not (equal root other))
+                                    (equal name (valsi-terminal-agent--project-name other))
+                                    (equal host (file-remote-p other 'host))))
+                             roots))
+         (path (directory-file-name root)))
+    ;; Reveal only the parents needed to distinguish local checkouts.
+    ;; Remote aliases can also differ in user, port or method.
+    (when (and others (not host) (not valsi-show-metadata))
+      (let ((parent (file-name-directory path)))
+        (while (and parent (not (equal parent (directory-file-name parent)))
+                    (seq-some (lambda (other) (string-suffix-p (concat "/" name "/") other))
+                              others))
+          (setq name (concat (file-name-nondirectory (directory-file-name parent)) "/" name)
+                parent (file-name-directory (directory-file-name parent))))
+        (when (and parent (equal parent (directory-file-name parent))) (setq name path))))
     (propertize
-     (if (or valsi-show-metadata (string-empty-p name)
-             (seq-some (lambda (other)
-                         (and (not (equal root other))
-                              (equal name (valsi-terminal-agent--project-name other))))
-                       roots))
-         (valsi-project-label root)
-       name)
+     (cond
+      ((or valsi-show-metadata (string-empty-p name) (and host others))
+       (valsi-project-label root))
+      (host (concat host "/" name))
+      (t name))
      'help-echo root 'face 'font-lock-keyword-face)))
 
 (defun valsi-agents--insert (agent &optional project)
