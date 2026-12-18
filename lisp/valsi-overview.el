@@ -233,16 +233,26 @@ link to url and a target such as `Foo_(bar)' keeps its parentheses."
 (defun valsi-overview-match (uri text)
   "Return a modest match score for a document URI + TEXT as an overview.
 Deliberately low so more specific grammars win when they also match."
-  (let ((name (or uri "")) (score 0))
-    (when (string-match-p "\\(README\\|ARCHITECTURE\\|OVERVIEW\\|GUIDE\\|INTRO\\)\\(\\.[a-z-]+\\)?\\.md\\'"
-                          name)
+  (let* ((name (or uri ""))
+         (lname (if case-fold-search (downcase name) name))
+         (score 0))
+    (when (and (string-suffix-p ".md" lname)
+               (string-match-p
+                "\\(README\\|ARCHITECTURE\\|OVERVIEW\\|GUIDE\\|INTRO\\)\\(\\.[a-z-]+\\)?\\.md\\'"
+                name))
       (cl-incf score 3))
-    (when (string-match-p "/doc\\(s\\)?/.*\\.md\\'" name) (cl-incf score 1))
+    (when (and (string-suffix-p ".md" lname)
+               (or (string-search "/doc/" lname)
+                   (string-search "/docs/" lname)))
+      (cl-incf score 1))
     ;; any headed markdown gets a weak overview claim (the degradation floor)
-    (with-temp-buffer
-      (insert text)
-      (goto-char (point-min))
-      (when (re-search-forward "^#+[ \t]+" nil t) (cl-incf score 1)))
+    (when (and text (string-search "#" text)
+               (or (string-prefix-p "# " text)
+                   (string-prefix-p "## " text)
+                   (string-search "\n# " text)
+                   (string-search "\n## " text)
+                   (string-match-p "^#+[ \t]+" text)))
+      (cl-incf score 1))
     score))
 
 (defun valsi-overview-register ()

@@ -112,7 +112,7 @@ entry) are skipped as well, so their copies do not duplicate edges.")
                ((file-directory-p file)
                 (when (and (not (file-symlink-p file)) (valsi-graph--descend-p file))
                   (push file pending)))
-               ((string-match-p "\\.md\\'" file) (push file files))))
+               ((string-suffix-p ".md" file) (push file files))))
           (file-error (valsi-graph--record-error directory 'discovery err)))))
     (sort files #'string<)))
 
@@ -187,38 +187,44 @@ Sources run only for their declared grammar.  Failures are retained in
   (unless (valsi-registry-all) (valsi-registry-register-bundled))
   (setq valsi-graph--errors nil)
   (let ((valsi-graph--root (valsi-graph--project-root)) all)
-    (dolist (file (condition-case err (valsi-graph--artifact-files)
-                    (error (valsi-graph--record-error valsi-graph--root 'discovery err) nil)))
-      (condition-case err
-          (with-temp-buffer
-            (insert-file-contents file)
-            (setq buffer-file-name file
-                  default-directory (file-name-directory file))
-            (let* ((text (buffer-string))
-                   (valsi-graph--current-file file)
-                   (valsi-graph-current-grammar (valsi-registry-detect file text))
-                   (sources
-                    (seq-filter
-                     (lambda (source)
-                       (let ((grammars (alist-get source valsi-graph--source-grammars nil nil #'eq)))
-                         (or (null grammars) (memq valsi-graph-current-grammar grammars))))
-                     valsi-graph-edge-sources))
-                   (valsi-graph-current-tree
-                    (and sources (valsi-registry-parse-content valsi-graph-current-grammar text)))
-                   (buffer-read-only t))
-              (dolist (source sources)
-                (condition-case err
-                    (save-excursion
-                      (save-restriction
-                        (widen)
-                        (goto-char (point-min))
-                        (dolist (edge (funcall source file))
-                          (unless (and (proper-list-p edge) (= 3 (length edge))
-                                       (seq-every-p #'stringp edge))
-                            (error "Invalid graph edge: %S" edge))
-                          (push (cons file edge) all))))
-                  (error (valsi-graph--record-error file source err))))))
-        (error (valsi-graph--record-error file 'read/parse err))))
+    (with-temp-buffer
+      (unwind-protect
+          (dolist (file (condition-case err (valsi-graph--artifact-files)
+                          (error (valsi-graph--record-error valsi-graph--root 'discovery err) nil)))
+            (condition-case err
+                (let ((inhibit-read-only t))
+                  (widen)
+                  (erase-buffer)
+                  (insert-file-contents file)
+                  (setq buffer-file-name file
+                        default-directory (file-name-directory file))
+                  (let* ((text (buffer-string))
+                         (valsi-graph--current-file file)
+                         (valsi-graph-current-grammar (valsi-registry-detect file text))
+                         (sources
+                          (seq-filter
+                           (lambda (source)
+                             (let ((grammars (alist-get source valsi-graph--source-grammars nil nil #'eq)))
+                               (or (null grammars) (memq valsi-graph-current-grammar grammars))))
+                           valsi-graph-edge-sources))
+                         (valsi-graph-current-tree
+                          (and sources (valsi-registry-parse-content valsi-graph-current-grammar text)))
+                         (buffer-read-only t))
+                    (dolist (source sources)
+                      (condition-case err
+                          (save-excursion
+                            (save-restriction
+                              (widen)
+                              (goto-char (point-min))
+                              (dolist (edge (funcall source file))
+                                (unless (and (proper-list-p edge) (= 3 (length edge))
+                                             (seq-every-p #'stringp edge))
+                                  (error "Invalid graph edge: %S" edge))
+                                (push (cons file edge) all))))
+                        (error (valsi-graph--record-error file source err))))))
+              (error (valsi-graph--record-error file 'read/parse err))))
+        (setq buffer-file-name nil)
+        (set-buffer-modified-p nil)))
     (setq valsi-graph--errors (nreverse valsi-graph--errors))
     (when valsi-graph--errors
       (message "Valsi graph: %d failure(s); see error rows" (length valsi-graph--errors)))

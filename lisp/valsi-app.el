@@ -199,25 +199,67 @@ When COMPACT is non-nil, return the artifact-index name."
   (let ((default-directory root))
     (project-files (project-current nil root))))
 
+(defun valsi-app--excluded-path-p (file root root-len &optional dir-needles)
+  "Return non-nil when FILE under ROOT (length ROOT-LEN) has an excluded dir.
+DIR-NEEDLES, when non-nil, is a list of (\"/NAME/\" . \"/NAME\") pairs
+precomputed from `valsi-app-excluded-directory-names'."
+  (if (and (> root-len 0) (string-prefix-p root file))
+      (let ((start (1- root-len))
+            (excluded nil))
+        (if dir-needles
+            (while (and dir-needles (not excluded))
+              (let ((pair (car dir-needles)))
+                (when (or (string-search (car pair) file start)
+                          (string-suffix-p (cdr pair) file))
+                  (setq excluded t)))
+              (setq dir-needles (cdr dir-needles)))
+          (let ((names valsi-app-excluded-directory-names))
+            (while (and names (not excluded))
+              (let ((name (car names)))
+                (when (or (string-search (concat "/" name "/") file start)
+                          (string-suffix-p (concat "/" name) file))
+                  (setq excluded t)))
+              (setq names (cdr names)))))
+        excluded)
+    (let ((parts (split-string (file-relative-name file root) "/" t))
+          (excluded nil))
+      (while (and parts (not excluded))
+        (when (member (car parts) valsi-app-excluded-directory-names)
+          (setq excluded t))
+        (setq parts (cdr parts)))
+      excluded)))
+
 (iter-defun valsi-app--project-file-steps (root)
   "Filter ROOT's project candidates one at a time, returning Markdown files."
-  (let ((candidates (valsi-app--project-candidates root))
-        (project (valsi-app-live-refresh--project root)) files)
+  (let* ((root (file-name-as-directory (expand-file-name root)))
+         (candidates (valsi-app--project-candidates root))
+         (project (valsi-app-live-refresh--project root))
+         (root-len (length root))
+         (dir-needles (mapcar (lambda (name)
+                                (cons (concat "/" name "/")
+                                      (concat "/" name)))
+                              valsi-app-excluded-directory-names))
+         (watched-dirs (make-hash-table :test #'equal))
+         files)
     (iter-yield nil)
     (dolist (candidate candidates)
-      (let ((file (expand-file-name candidate root)))
-        ;; The backend already applied project ignore rules. Watch ancestors
-        ;; of all candidates, so future Markdown beside other files is seen.
-        (when (valsi-app-live-refresh--project-subscribers project)
-          (iter-yield-from
-           (valsi-app-live-refresh--watch-parents project (file-name-directory file))))
-        (when (and (string-match-p "\\.\\(?:md\\|mdc\\|markdown\\)\\'" file)
-                   (file-regular-p file)
-                   (not (seq-some
-                         (lambda (part)
-                           (member part valsi-app-excluded-directory-names))
-                         (file-name-split (file-relative-name file root)))))
-          (push file files)))
+      (let ((has-subs (valsi-app-live-refresh--project-subscribers project))
+            (is-md (string-match-p "\\.\\(?:md\\|mdc\\|markdown\\)\\'" candidate)))
+        (when (or is-md has-subs)
+          (let ((file (expand-file-name candidate root)))
+            ;; The backend already applied project ignore rules. Watch ancestors
+            ;; of all candidates, so future Markdown beside other files is seen.
+            (when has-subs
+              (let ((dir (file-name-directory file)))
+                (unless (gethash dir watched-dirs)
+                  (puthash dir t watched-dirs)
+                  (iter-yield-from
+                   (valsi-app-live-refresh--watch-parents project dir)))))
+            (when (and is-md
+                       (file-regular-p file)
+                       (not (valsi-app--excluded-path-p
+                             file root root-len dir-needles)))
+              (push file files)))))
       (iter-yield nil))
     (nreverse files)))
 
@@ -289,8 +331,10 @@ WARNINGS is a cached count of structural plan findings, when available."
 
 (defun valsi-app--file-cache-key (file)
   "Return the disk, buffer, and grammar revision used to analyze FILE."
-  (let ((buffer (valsi-app-live-refresh--file-buffer file)))
-    (list :signature (valsi-app-live-refresh--signature file) :buffer buffer
+  (let* ((attributes (file-attributes file 'integer))
+         (signature (valsi-app-live-refresh--signature-from-attributes attributes))
+         (buffer (valsi-app-live-refresh--file-buffer file attributes)))
+    (list :signature signature :buffer buffer
           :tick (and buffer (buffer-chars-modified-tick buffer))
           :generation valsi-registry-generation :limit valsi-app-max-file-bytes
           :detect-limit valsi-app-detect-head-bytes)))
@@ -298,11 +342,12 @@ WARNINGS is a cached count of structural plan findings, when available."
 (defun valsi-app--analyze-file (file cache)
   "Analyze FILE, reusing and updating its entry in CACHE."
   (let* ((key (valsi-app--file-cache-key file))
+         (buffer (plist-get key :buffer))
          (cached (gethash file cache))
          (fresh (equal key (plist-get cached :key)))
          (head-only (and (not fresh) valsi-app-detect-head-bytes
                          (< valsi-app-detect-head-bytes valsi-app-max-file-bytes)
-                         (not (plist-get key :buffer))
+                         (not buffer)
                          (eq (valsi-registry-detect file "") 'generic)))
          (text (unless fresh
                  (let ((valsi-app-max-file-bytes
@@ -325,8 +370,11 @@ WARNINGS is a cached count of structural plan findings, when available."
              grammar tree file (and fresh (plist-get cached :warnings)))))
          (summary (if fresh (plist-get cached :summary)
                     (valsi-app--artifact-summary grammar tree)))
+         (state (if buffer
+                    (if (buffer-modified-p buffer) "modified" "open")
+                  "clean"))
          (entry (list :file file :grammar grammar
-                      :state (valsi-app--file-state file) :summary summary
+                      :state state :summary summary
                       :warnings (or (plist-get diagnostics :warnings) 0)
                       :stale (or (plist-get diagnostics :stale) 0)
                       :mtime (car (plist-get key :signature)))))
@@ -382,7 +430,10 @@ When VERSIONS is a hash table, record each entry's analyzed revision there."
 
 (defun valsi-app--scan (root)
   "Return recognized and generic Markdown entries below ROOT synchronously."
-  (iter-do (_step (valsi-app--scan-steps root valsi-app-live-refresh-changed-files))))
+  (let ((valsi-app-live-refresh--turn-buffers
+         (or valsi-app-live-refresh--turn-buffers
+             (valsi-app-live-refresh--make-buffer-index))))
+    (iter-do (_step (valsi-app--scan-steps root valsi-app-live-refresh-changed-files)))))
 
 (iter-defun valsi-app--scan-project-steps (root changed-files)
   "Return a reconciled ROOT snapshot, yielding between file operations.

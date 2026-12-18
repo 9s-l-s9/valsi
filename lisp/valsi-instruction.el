@@ -679,15 +679,19 @@ Strips `.instructions.md', `.mdc' and `.md', so `api.instructions.md' and
 
 (defun valsi-instruction-match (uri text)
   "Return a match score for a document URI + TEXT as an instruction file."
-  (let ((name (or uri ""))
-        (score 0))
-    (when (string-match-p
-           "\\(AGENTS\\|CLAUDE\\|GEMINI\\|COPILOT\\|CONTRIBUTING\\)\\.md\\'"
-           name)
+  (let* ((name (or uri ""))
+         (lname (if case-fold-search (downcase name) name))
+         (score 0))
+    (when (or (string-suffix-p "AGENTS.md" name case-fold-search)
+              (string-suffix-p "CLAUDE.md" name case-fold-search)
+              (string-suffix-p "GEMINI.md" name case-fold-search)
+              (string-suffix-p "COPILOT.md" name case-fold-search)
+              (string-suffix-p "CONTRIBUTING.md" name case-fold-search))
       (cl-incf score 4))
-    (when (string-match-p
-           "\\.cursor/rules/.*\\.mdc\\'\\|\\.github/instructions/\\|\\.instructions\\.md\\'"
-           name)
+    (when (or (and (string-suffix-p ".mdc" lname)
+                   (string-search ".cursor/rules/" lname))
+              (string-search ".github/instructions/" lname)
+              (string-suffix-p ".instructions.md" lname))
       (cl-incf score 4))
     (when (valsi-instruction--emphasis-p text)
       (cl-incf score 1))

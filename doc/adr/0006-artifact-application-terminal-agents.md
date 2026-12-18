@@ -10,8 +10,8 @@ This decision supersedes ADR 0005 where it assigns Valsi ownership of a native
 chat/composer, transcript rendering, provider login UI, session UI as a required
 path, per-prompt file policy, and tool approvals. ADR 0005 remains in force for
 the decisions not to reimplement or fork Pi, to keep credentials and sessions
-with the agent runtime, to use AAP only for artifacts, and to package a tested
-Pi release reproducibly.
+with the agent runtime, and to use AAP only for artifacts. ADR 0018 replaces
+the packaged Pi release with the Pi on `PATH`.
 
 ## Context
 

@@ -13,95 +13,14 @@
 
 (use-modules (guix packages)
              (guix gexp)
-             (guix download)
              (guix git-download)
-             (guix build-system copy)
              (guix build-system emacs)
              ((guix licenses) #:prefix license:)
-             (gnu packages base)
-             (gnu packages bash)
              (gnu packages emacs)
              (gnu packages emacs-xyz)
-             (gnu packages nss)
-             (gnu packages virtualization))
+             (gnu packages nss))
 
 (define %source-dir (dirname (current-filename)))
-
-(define %pi-version "0.80.6")
-
-(define (pi-release-asset system)
-  "Return the release asset name, hash, and ELF loader for SYSTEM."
-  (cond
-   ((string-prefix? "x86_64-linux" system)
-    (list "pi-linux-x64.tar.gz"
-          "0f8qnxyc32i8ylgshxxg2ra2jvnqmq5z97i4fiqvjdpkvfrq7hzp"
-          "/lib/ld-linux-x86-64.so.2"))
-   ((string-prefix? "aarch64-linux" system)
-    (list "pi-linux-arm64.tar.gz"
-          "0l00w07fijmwl3ha63b7l6xy1h0kn5qxx4m2zch941v7433ib0rv"
-          "/lib/ld-linux-aarch64.so.1"))
-   (else
-    (error "Pi has no packaged release asset for version/system"
-           %pi-version system))))
-
-(define pi-runtime
-  (let* ((system (or (%current-target-system) (%current-system)))
-         (asset (pi-release-asset system))
-         (archive (car asset))
-         (hash (cadr asset))
-         (loader (caddr asset)))
-    (package
-      (name "pi-coding-agent")
-      (version %pi-version)
-      (source
-       (origin
-         (method url-fetch)
-         (uri (string-append
-               "https://github.com/earendil-works/pi/releases/download/v"
-               version "/" archive))
-         (sha256 (base32 hash))))
-      (build-system copy-build-system)
-      (arguments
-       (list
-        #:install-plan #~'(("." "libexec/pi"))
-        #:phases
-        #~(modify-phases %standard-phases
-            ;; Bun appends its application payload to the ELF executable, so
-            ;; patchelf would invalidate internal offsets.  Keep the release
-            ;; binary byte-for-byte and launch it in a tiny mount namespace
-            ;; that supplies the conventional dynamic-loader path it expects.
-            (add-after 'install 'install-launcher
-              (lambda* (#:key outputs #:allow-other-keys)
-                (let* ((out (assoc-ref outputs "out"))
-                       (bin (string-append out "/bin"))
-                       (launcher (string-append bin "/pi"))
-                       (runtime (string-append out "/libexec/pi/pi")))
-                  (mkdir-p bin)
-                  (copy-file #$(local-file "scripts/pi-launcher.sh.in") launcher)
-                  (substitute* launcher
-                    (("@BASH@") #$bash-minimal)
-                    (("@COREUTILS@") #$coreutils-minimal)
-                    (("@BWRAP@") #$bubblewrap)
-                    (("@LOADER_DIR@")
-                     #$(if (string-prefix? "x86_64-linux" system) "/lib64" "/lib"))
-                    (("@LOADER_NAME@") #$(basename loader))
-                    (("@LOADER@") #$(file-append glibc loader))
-                    (("@RUNTIME@") runtime))
-                  (chmod launcher #o555))))
-            (delete 'strip)
-            (delete 'validate-runpath))))
-      (inputs (list bash-minimal bubblewrap coreutils-minimal glibc))
-      (supported-systems '("x86_64-linux" "aarch64-linux"))
-      (home-page "https://github.com/earendil-works/pi")
-      (synopsis "Pi coding-agent runtime")
-      (description
-       "This package installs the upstream, Bun-compiled Pi coding-agent
-runtime.  It is pinned to a checksummed release and kept byte-for-byte intact;
-a Bubblewrap launcher supplies Guix's dynamic loader at the conventional path
-expected by the executable while retaining the host filesystem, sockets, and
-working directory.  It does not provide security isolation.  This provides
-the @command{pi} CLI and JSONL RPC server without a global npm installation.")
-      (license license:expat))))
 
 (package
   (name "emacs-valsi")
@@ -145,8 +64,10 @@ the @command{pi} CLI and JSONL RPC server without a global npm installation.")
                             (dirname library) "/valsi-pi-extension")))
               (mkdir-p target)
               (copy-recursively "../extensions/valsi-pi" target)))))))
-  ;; markdown-mode, Eat, and the pinned Pi CLI are runtime dependencies.
-  (propagated-inputs (list emacs-markdown-mode emacs-eat pi-runtime))
+  ;; markdown-mode and Eat are runtime dependencies.  Agent CLIs such as Pi
+  ;; come from the user's PATH so they can follow upstream releases; see
+  ;; doc/adr/0018-agent-cli-from-path.md.
+  (propagated-inputs (list emacs-markdown-mode emacs-eat))
   ;; Make an installed profile discover Valsi in both ordinary and -Q Emacs
   ;; launches.  emacs-build-system installs the files below this directory,
   ;; but package profiles do not inherit Emacs's own native search paths.

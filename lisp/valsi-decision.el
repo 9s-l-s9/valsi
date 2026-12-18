@@ -412,23 +412,79 @@ status, or a canonical section is enough."
 
 ;;;; Registration
 
+(defun valsi-decision--match-headings (text)
+  "Return ADR heading score (0..5) for TEXT without using the regexp cache."
+  (let ((score 0)
+        (status-found nil)
+        (context-found nil)
+        (decision-found nil)
+        (len (length text))
+        (pos 0)
+        (fold case-fold-search))
+    (while (and (not (and status-found context-found decision-found))
+                (setq pos (string-search "##" text pos)))
+      (when (or (= pos 0) (eq (aref text (1- pos)) ?\n))
+        (let ((i (+ pos 2)))
+          (when (and (< i len)
+                     (let ((c (aref text i))) (or (eq c ?\s) (eq c ?\t))))
+            (while (and (< i len)
+                        (let ((c (aref text i))) (or (eq c ?\s) (eq c ?\t))))
+              (setq i (1+ i)))
+            (let* ((nl (or (string-search "\n" text i) len))
+                   (end nl))
+              (while (and (> end i)
+                          (let ((c (aref text (1- end))))
+                            (or (eq c ?\s) (eq c ?\t))))
+                (setq end (1- end)))
+              (let ((title (substring text i end)))
+                (when fold (setq title (downcase title)))
+                (cond
+                 ((and (not status-found)
+                       (string= title (if fold "status" "Status")))
+                  (setq status-found t score (+ score 3)))
+                 ((and (not context-found)
+                       (or (string= title (if fold "context" "Context"))
+                           (string= title
+                                    (if fold
+                                        "context and problem statement"
+                                      "Context and Problem Statement"))))
+                  (setq context-found t score (1+ score)))
+                 ((and (not decision-found)
+                       (or (string= title (if fold "decision" "Decision"))
+                           (string= title
+                                    (if fold
+                                        "decision outcome"
+                                      "Decision Outcome"))))
+                  (setq decision-found t score (1+ score)))))))))
+      (setq pos (+ pos 2)))
+    score))
+
 (defun valsi-decision-match (uri text)
   "Return a match score for a document URI + TEXT as an ADR."
-  (let ((name (or uri "")) (score 0))
-    (when (string-match-p "/adr/[0-9]*-?.*\\.md\\'\\|/decisions?/.*\\.md\\'" name)
+  (let* ((name (or uri ""))
+         (lname (if case-fold-search (downcase name) name))
+         (score 0))
+    (when (and (string-suffix-p ".md" lname)
+               (or (string-search "/adr/" lname)
+                   (string-search "/decision/" lname)
+                   (string-search "/decisions/" lname)))
       (cl-incf score 4))
-    (when (string-match-p "/\\(doc\\|docs\\)/adr/" name) (cl-incf score 2))
-    (with-temp-buffer
-      (insert text)
-      (goto-char (point-min))
-      (when (re-search-forward valsi-decision-status-re nil t) (cl-incf score 3))
-      (goto-char (point-min))
-      (when (re-search-forward
-             "^##[ \t]+Context\\(?: and Problem Statement\\)?[ \t]*$" nil t)
-        (cl-incf score 1))
-      (goto-char (point-min))
-      (when (re-search-forward "^##[ \t]+Decision\\(?: Outcome\\)?[ \t]*$" nil t)
-        (cl-incf score 1)))
+    (when (or (string-search "/doc/adr/" lname)
+              (string-search "/docs/adr/" lname))
+      (cl-incf score 2))
+    (when (and text (not (string-empty-p text))
+               (string-search "##" text))
+      (if (or (< (length text) 65536)
+              (= (length text) (string-bytes text)))
+          (cl-incf score (valsi-decision--match-headings text))
+        (when (string-match-p valsi-decision-status-re text)
+          (cl-incf score 3))
+        (when (string-match-p
+               "^##[ \t]+Context\\(?: and Problem Statement\\)?[ \t]*$" text)
+          (cl-incf score 1))
+        (when (string-match-p
+               "^##[ \t]+Decision\\(?: Outcome\\)?[ \t]*$" text)
+          (cl-incf score 1))))
     score))
 
 (defun valsi-decision-register ()

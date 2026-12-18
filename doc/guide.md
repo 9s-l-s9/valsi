@@ -16,7 +16,9 @@ Its checkbox changes from `[ ]` to `[-]`. With Guix, `make run` opens the same d
 See the [package header](../lisp/valsi.el#L6) for the minimum Emacs
 version. Install markdown-mode for Markdown highlighting. To run agents,
 install [Eat](https://codeberg.org/akib/emacs-eat) and an agent CLI.
-Pi is the default. Codex CLI and Claude Code also work.
+Pi is the default. Codex CLI and Claude Code also work. Valsi starts the
+CLI it finds on `PATH` and does not bundle one, so updating the CLI is up
+to you.
 The comment store and the headless AAP server need native JSON, which
 Emacs 29 has only when built with libjansson (`json-available-p`).
 

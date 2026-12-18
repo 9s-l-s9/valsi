@@ -44,43 +44,256 @@
   "Parse CONTENT (a string) into an offset-based plan/tasks node tree."
   (valsi-parse-in-content content #'valsi-plan--parse-current))
 
-(defun valsi-plan--parse-current ()
-  "Parse the current buffer into a plan/tasks node tree (buffer positions)."
-  (let* ((root (valsi-node-create :type 'plan :beg (point-min) :end (point-max)
-                                 :recognizer 'valsi-plan))
+(put 'valsi-plan--parse-current 'valsi-parse-from-string t)
+
+(defun valsi-plan--finish-dialect (root speckit kiro superpowers gsd)
+  "Set ROOT's `:dialect' property from SPECKIT, KIRO, SUPERPOWERS, and GSD."
+  (valsi-node-put root :dialect
+                  (if (and (zerop speckit) (zerop kiro)
+                           (zerop superpowers) (zerop gsd))
+                      'plain
+                    (let ((best 'speckit) (best-score speckit))
+                      (when (> kiro best-score) (setq best 'kiro best-score kiro))
+                      (when (> superpowers best-score)
+                        (setq best 'superpowers best-score superpowers))
+                      (when (> gsd best-score) (setq best 'gsd))
+                      best)))
+  root)
+
+(defun valsi-plan--parse-string (content)
+  "Parse string CONTENT directly into a 0-based plan/tasks node tree.
+Streams lines over CONTENT without creating a temporary buffer or
+allocating line records and substrings for prose or fenced lines."
+  (let* ((len (length content))
+         (root (valsi-node--make 'plan 0 len 'exact 'valsi-plan nil nil))
          (heading-stack nil)          ; (level . group-node), innermost first
          (task-stack nil)             ; task nodes, deepest first
          (current-group root)
-         (current-task nil))
-    (dolist (line (valsi-parse-lines (current-buffer)))
-      (let* ((text (valsi-line-text line))
-             (heading (valsi-parse-heading text))
-             (checkbox (and (not heading) (valsi-parse-checkbox text))))
-        (cond
-         ;; Heading -> group; reset the task context.
-         (heading
-          (let ((g (valsi-plan--group-node line heading)))
-            (setq heading-stack (valsi-plan--push-group root heading-stack g)
-                  current-group g
-                  task-stack nil
-                  current-task nil)))
-         ;; Checkbox -> task, parented by id-prefix, indent, or group.
-         (checkbox
-          (let ((task (valsi-plan--task-node line checkbox)))
-            (setq task-stack (valsi-plan--push-task task task-stack current-group)
-                  current-task task)))
-         ;; Anything else: trace / meta / step, attached to the current context.
-         (t (valsi-plan--attach-line-node line text current-task current-group)))))
-    (valsi-node-put root :dialect (valsi-plan--detect-dialect root))
-    root))
+         (current-task nil)
+         (speckit 0) (kiro 0) (superpowers 0) (gsd 0)
+         (pos 0) (n 0) (fence nil)
+         (next-req (string-search "_Requirements:" content 0)))
+    (while (< pos len)
+      (let* ((nl (string-search "\n" content pos))
+             (eol (or nl len))
+             (node-end (if nl (1+ nl) len))
+             (i pos))
+        (while (and (< i eol)
+                    (let ((c (aref content i))) (or (eq c ?\s) (eq c ?\t))))
+          (setq i (1+ i)))
+        (when (< i eol)
+          (let* ((indent (- i pos))
+                 (lead (aref content i))
+                 (fenced
+                  (cond
+                   (fence
+                    (when (and (eq lead (aref fence 0))
+                               (valsi-parse--fence-close-p
+                                (substring content pos eol) fence))
+                      (setq fence nil))
+                    t)
+                   ((and (or (eq lead ?`) (eq lead ?~))
+                         (setq fence
+                               (valsi-parse--fence-open
+                                (substring content pos eol))))
+                    t))))
+            (unless fenced
+              (when (and next-req (< next-req pos))
+                (setq next-req (string-search "_Requirements:" content pos)))
+              (let ((has-req (and next-req (< next-req eol))))
+                (cond
+                 ;; Heading -> group; reset the task context.
+                 ((and (= indent 0) (eq lead ?#))
+                  (let* ((text (substring content pos eol))
+                         (heading (valsi-parse-heading text)))
+                    (if heading
+                        (let ((g (valsi-node--make
+                                  'group pos node-end 'exact 'valsi-plan-r4
+                                  (list :level (car heading) :title (cdr heading))
+                                  nil)))
+                          (when (and (cdr heading)
+                                     (string-match-p "\\`Task [0-9]" (cdr heading)))
+                            (setq superpowers (1+ superpowers)))
+                          (setq heading-stack (valsi-plan--push-group
+                                               root heading-stack g)
+                                current-group g
+                                task-stack nil
+                                current-task nil))
+                      (when has-req
+                        (let ((attached (valsi-plan--attach-line-bounds
+                                         pos node-end text lead
+                                         current-task current-group t)))
+                          (when (and attached (eq (valsi-node-type attached) 'trace)
+                                     (= (length (valsi-node-prop current-task :traces))
+                                        (length (valsi-node-prop attached :reqs))))
+                            (setq kiro (1+ kiro))))))))
+                 ;; Checkbox or bullet line.
+                 ((eq lead ?-)
+                  (let* ((text (substring content pos eol))
+                         (checkbox (valsi-parse-checkbox text t)))
+                    (if checkbox
+                        (let* ((task (valsi-plan--task-node-bounds
+                                      n pos node-end checkbox))
+                               (id (valsi-node-prop task :id)))
+                          (when id
+                            (let ((c (aref id 0)))
+                              (cond ((eq c ?T) (setq speckit (1+ speckit)))
+                                    ((<= ?0 c ?9) (setq kiro (1+ kiro))))))
+                          (setq task-stack (valsi-plan--push-task
+                                            task task-stack current-group)
+                                current-task task))
+                      (let ((attached (valsi-plan--attach-line-bounds
+                                       pos node-end text lead
+                                       current-task current-group has-req)))
+                        (when (and attached (eq (valsi-node-type attached) 'trace)
+                                   (= (length (valsi-node-prop current-task :traces))
+                                      (length (valsi-node-prop attached :reqs))))
+                          (setq kiro (1+ kiro)))))))
+                 ;; GSD <tasks> marker, meta label, or _Requirements: trace.
+                 ((or has-req (eq lead ?*) (and (= indent 0) (eq lead ?<)))
+                  (let ((text (substring content pos eol)))
+                    (when (and (= indent 0) (eq lead ?<)
+                               (string-prefix-p "<tasks>" text))
+                      (setq gsd 10))
+                    (let ((attached (valsi-plan--attach-line-bounds
+                                     pos node-end text lead
+                                     current-task current-group has-req)))
+                      (when (and attached (eq (valsi-node-type attached) 'trace)
+                                 (= (length (valsi-node-prop current-task :traces))
+                                    (length (valsi-node-prop attached :reqs))))
+                        (setq kiro (1+ kiro)))))))))))
+        (setq pos node-end
+              n (1+ n))))
+    (valsi-plan--finish-dialect root speckit kiro superpowers gsd)))
+
+(defun valsi-plan--parse-current (&optional content)
+  "Parse the current buffer (or string CONTENT) into a plan/tasks node tree.
+When CONTENT is non-nil and single-byte, returns 0-based content offsets
+directly; otherwise streams lines from the current buffer in 1-based
+buffer positions."
+  (if content
+      (valsi-plan--parse-string content)
+    (save-excursion
+      (goto-char (point-min))
+      (let* ((inhibit-field-text-motion t)
+             (pmin (point-min))
+             (pmax (point-max))
+             (root (valsi-node--make 'plan pmin pmax 'exact 'valsi-plan nil nil))
+             (heading-stack nil)          ; (level . group-node), innermost first
+             (task-stack nil)             ; task nodes, deepest first
+             (current-group root)
+             (current-task nil)
+             (speckit 0) (kiro 0) (superpowers 0) (gsd 0)
+             (n 0) (fence nil)
+             (next-req (save-excursion
+                         (when (search-forward "_Requirements:" nil t)
+                           (match-beginning 0)))))
+        (while (< (point) pmax)
+          (let* ((beg (point))
+                 (indent (skip-chars-forward " \t"))
+                 (lead (char-after))
+                 (_ (forward-line 1))
+                 (node-end (point))
+                 (eol (if (and (> node-end beg)
+                               (eq (char-before node-end) ?\n))
+                          (1- node-end)
+                        node-end)))
+            (when (and lead (/= lead ?\n))
+              (let ((fenced
+                     (cond
+                      (fence
+                       (when (and (eq lead (aref fence 0))
+                                  (valsi-parse--fence-close-p
+                                   (buffer-substring-no-properties beg eol) fence))
+                         (setq fence nil))
+                       t)
+                      ((and (or (eq lead ?`) (eq lead ?~))
+                            (setq fence
+                                  (valsi-parse--fence-open
+                                   (buffer-substring-no-properties beg eol))))
+                       t))))
+                (unless fenced
+                  (when (and next-req (< next-req beg))
+                    (setq next-req
+                          (save-excursion
+                            (goto-char beg)
+                            (when (search-forward "_Requirements:" nil t)
+                              (match-beginning 0)))))
+                  (let ((has-req (and next-req (< next-req eol))))
+                    (cond
+                     ;; Heading -> group; reset the task context.
+                     ((and (= indent 0) (eq lead ?#))
+                      (let* ((text (buffer-substring-no-properties beg eol))
+                             (heading (valsi-parse-heading text)))
+                        (if heading
+                            (let ((g (valsi-node--make
+                                      'group beg node-end 'exact 'valsi-plan-r4
+                                      (list :level (car heading)
+                                            :title (cdr heading))
+                                      nil)))
+                              (when (and (cdr heading)
+                                         (string-match-p
+                                          "\\`Task [0-9]" (cdr heading)))
+                                (setq superpowers (1+ superpowers)))
+                              (setq heading-stack (valsi-plan--push-group
+                                                   root heading-stack g)
+                                    current-group g
+                                    task-stack nil
+                                    current-task nil))
+                          (when has-req
+                            (let ((attached (valsi-plan--attach-line-bounds
+                                             beg node-end text lead
+                                             current-task current-group t)))
+                              (when (and attached
+                                         (eq (valsi-node-type attached) 'trace)
+                                         (= (length (valsi-node-prop current-task :traces))
+                                            (length (valsi-node-prop attached :reqs))))
+                                (setq kiro (1+ kiro))))))))
+                     ;; Checkbox or bullet line.
+                     ((eq lead ?-)
+                      (let* ((text (buffer-substring-no-properties beg eol))
+                             (checkbox (valsi-parse-checkbox text t)))
+                        (if checkbox
+                            (let* ((task (valsi-plan--task-node-bounds
+                                          n beg node-end checkbox))
+                                   (id (valsi-node-prop task :id)))
+                              (when id
+                                (let ((c (aref id 0)))
+                                  (cond ((eq c ?T) (setq speckit (1+ speckit)))
+                                        ((<= ?0 c ?9) (setq kiro (1+ kiro))))))
+                              (setq task-stack (valsi-plan--push-task
+                                                task task-stack current-group)
+                                    current-task task))
+                          (let ((attached (valsi-plan--attach-line-bounds
+                                           beg node-end text lead
+                                           current-task current-group has-req)))
+                            (when (and attached
+                                       (eq (valsi-node-type attached) 'trace)
+                                       (= (length (valsi-node-prop current-task :traces))
+                                          (length (valsi-node-prop attached :reqs))))
+                              (setq kiro (1+ kiro)))))))
+                     ;; GSD <tasks> marker, meta label, or _Requirements: trace.
+                     ((or has-req (eq lead ?*) (and (= indent 0) (eq lead ?<)))
+                      (let ((text (buffer-substring-no-properties beg eol)))
+                        (when (and (= indent 0) (eq lead ?<)
+                                   (string-prefix-p "<tasks>" text))
+                          (setq gsd 10))
+                        (let ((attached (valsi-plan--attach-line-bounds
+                                         beg node-end text lead
+                                         current-task current-group has-req)))
+                          (when (and attached
+                                     (eq (valsi-node-type attached) 'trace)
+                                     (= (length (valsi-node-prop current-task :traces))
+                                        (length (valsi-node-prop attached :reqs))))
+                            (setq kiro (1+ kiro))))))))))))
+          (setq n (1+ n)))
+        (valsi-plan--finish-dialect root speckit kiro superpowers gsd)))))
 
 (defun valsi-plan--group-node (line heading)
   "Build the group node (R4) for LINE, whose parsed HEADING is (LEVEL . TITLE)."
-  (valsi-node-create
-   :type 'group
-   :beg (valsi-line-beg line) :end (valsi-line-end line)
-   :recognizer 'valsi-plan-r4
-   :props (list :level (car heading) :title (cdr heading))))
+  (valsi-node--make
+   'group (valsi-line-beg line) (valsi-line-end line) 'exact 'valsi-plan-r4
+   (list :level (car heading) :title (cdr heading)) nil))
 
 (defun valsi-plan--push-group (root heading-stack group)
   "Attach GROUP under the enclosing heading in HEADING-STACK, or under ROOT.
@@ -93,71 +306,96 @@ with GROUP on top."
     (valsi-node-add-child (if heading-stack (cdar heading-stack) root) group)
     (cons (cons level group) heading-stack)))
 
+(defun valsi-plan--task-node-bounds (line-n beg end checkbox)
+  "Build the task node (R1) for LINE-N spanning BEG..END from CHECKBOX plist."
+  (let* ((rest (plist-get checkbox :rest))
+         (id-span (valsi-parse--id-span rest))
+         (id (car id-span))
+         (tags (if (and id (> (length rest) 0) (not (eq (aref rest 0) ?\[)))
+                   (valsi-parse-tags rest (cdr id-span) t)
+                 (valsi-parse-tags rest))))
+    (valsi-node--make
+     'task beg end 'exact 'valsi-plan-r1
+     (list :state (plist-get checkbox :state)
+           :char (plist-get checkbox :char)
+           :id id
+           :sort-key (valsi-parse-sort-key id)
+           :indent (plist-get checkbox :indent)
+           :tags tags
+           :deps (valsi-parse-deps rest)
+           :pathrefs (valsi-parse-pathrefs rest)
+           :desc rest
+           :line line-n)
+     nil)))
+
 (defun valsi-plan--task-node (line checkbox)
   "Build the task node (R1) for LINE from its parsed CHECKBOX plist."
-  (let* ((rest (plist-get checkbox :rest))
-         (id (valsi-parse-id rest)))
-    (valsi-node-create
-     :type 'task
-     :beg (valsi-line-beg line) :end (valsi-line-end line)
-     :confidence 'exact
-     :recognizer 'valsi-plan-r1
-     :props (list :state (plist-get checkbox :state)
-                  :char (plist-get checkbox :char)
-                  :id id
-                  :sort-key (valsi-parse-sort-key id)
-                  :indent (plist-get checkbox :indent)
-                  :tags (valsi-parse-tags rest)
-                  :deps (valsi-parse-deps rest)
-                  :pathrefs (valsi-parse-pathrefs rest)
-                  :desc rest
-                  :line (valsi-line-n line)))))
+  (valsi-plan--task-node-bounds
+   (valsi-line-n line) (valsi-line-beg line) (valsi-line-end line) checkbox))
 
 (defun valsi-plan--push-task (task task-stack current-group)
   "Attach TASK to its parent in TASK-STACK (else CURRENT-GROUP).
 The parent is found by id-prefix, else by indent.  Return the new stack:
 TASK on top of the ancestors that remain open (siblings and deeper tasks
 are dropped)."
-  (valsi-node-add-child (or (valsi-plan--find-parent task task-stack)
-                            current-group)
-                        task)
-  (cons task
-        (cl-remove-if (lambda (tk) (not (valsi-plan--ancestor-p tk task)))
-                      task-stack)))
+  (let ((parent nil)
+        (kept nil)
+        (tk (valsi-node-prop task :sort-key))
+        (ti (or (valsi-node-prop task :indent) 0)))
+    (dolist (cand task-stack)
+      (let* ((ck (valsi-node-prop cand :sort-key))
+             (anc (if (and ck tk)
+                      (valsi-plan--prefix-p ck tk)
+                    (< (or (valsi-node-prop cand :indent) 0) ti))))
+        (when anc
+          (unless parent (setq parent cand))
+          (push cand kept))))
+    (valsi-node-add-child (or parent current-group) task)
+    (cons task (nreverse kept))))
 
-(defun valsi-plan--attach-line-node (line text current-task current-group)
-  "Attach the trace, meta, or step node for LINE (with TEXT), if any.
+(defun valsi-plan--attach-line-bounds
+    (beg end text lead current-task current-group has-req)
+  "Attach the trace, meta, or step node spanning BEG..END (TEXT, LEAD), if any.
+HAS-REQ is non-nil when TEXT contains `_Requirements:'.  Requirements traces
+\(R6a) and plain bullets (R7) go under CURRENT-TASK; meta labels (R9) go under
+CURRENT-TASK, or CURRENT-GROUP when no task is open.  Return the node added, or
+nil when TEXT is none of these."
+  (cond
+   ((and has-req
+         (let ((reqs (valsi-parse-requirements text)))
+           (when reqs
+             (when current-task
+               (let ((node (valsi-node--make
+                            'trace beg end 'exact 'valsi-plan-r6a
+                            (list :reqs reqs) nil)))
+                 (valsi-node-put current-task :traces
+                                 (append (valsi-node-prop current-task :traces) reqs))
+                 (valsi-node-add-child current-task node)
+                 node))))))
+   ((and (eq lead ?*)
+         (let ((label (valsi-parse-meta-label text)))
+           (when label
+             (let ((node (valsi-node--make
+                          'meta beg end 'exact 'valsi-plan-r9
+                          (list :label label :text text) nil)))
+               (valsi-node-add-child (or current-task current-group) node)
+               node)))))
+   ((and current-task (eq lead ?-)
+         (string-match valsi-parse-bullet-re text))
+    (let ((node (valsi-node--make
+                 'step beg end 'exact 'valsi-plan-r7
+                 (list :text (match-string 2 text)) nil)))
+      (valsi-node-add-child current-task node)
+      node))))
+
+(defun valsi-plan--attach-line-node (line text lead current-task current-group)
+  "Attach the trace, meta, or step node for LINE (with TEXT and LEAD), if any.
 Requirements traces (R6a) and plain bullets (R7) go under CURRENT-TASK;
 meta labels (R9) go under CURRENT-TASK, or CURRENT-GROUP when no task is
 open.  Return the node added, or nil when LINE is none of these."
-  (let ((reqs (valsi-parse-requirements text))
-        (label (valsi-parse-meta-label text))
-        (bullet (valsi-parse-bullet text)))
-    (cond
-     (reqs
-      (when current-task
-        (valsi-node-put current-task :traces
-                        (append (valsi-node-prop current-task :traces) reqs))
-        (valsi-node-add-child
-         current-task
-         (valsi-node-create :type 'trace
-                            :beg (valsi-line-beg line) :end (valsi-line-end line)
-                            :recognizer 'valsi-plan-r6a
-                            :props (list :reqs reqs)))))
-     (label
-      (valsi-node-add-child
-       (or current-task current-group)
-       (valsi-node-create :type 'meta
-                          :beg (valsi-line-beg line) :end (valsi-line-end line)
-                          :recognizer 'valsi-plan-r9
-                          :props (list :label label :text text))))
-     ((and current-task bullet)
-      (valsi-node-add-child
-       current-task
-       (valsi-node-create :type 'step
-                          :beg (valsi-line-beg line) :end (valsi-line-end line)
-                          :recognizer 'valsi-plan-r7
-                          :props (list :text (cdr bullet))))))))
+  (valsi-plan--attach-line-bounds
+   (valsi-line-beg line) (valsi-line-end line) text lead
+   current-task current-group (and (string-search "_Requirements:" text) t)))
 
 (defun valsi-plan--ancestor-p (candidate task)
   "Return non-nil if CANDIDATE could be an ancestor of TASK.
@@ -180,8 +418,9 @@ By id sort-key prefix when both have keys, else by indent."
 
 (defun valsi-plan--prefix-p (short long)
   "Return non-nil if list SHORT is a strict prefix of list LONG."
-  (and (< (length short) (length long))
-       (cl-every #'= short (cl-subseq long 0 (length short)))))
+  (while (and short long (= (car short) (car long)))
+    (setq short (cdr short) long (cdr long)))
+  (and (null short) (consp long)))
 
 ;;;; Effective state (interior tasks derive from children)
 
@@ -261,30 +500,39 @@ A plan with no dialect evidence at all is `plain' (no ids are minted)."
   (let ((tasks (valsi-node-of-type root 'task))
         (caps '(outline narrow)))
     (when tasks
-      (setq caps (append caps '(toggle progress next prev occur-state
-                                insert split complete-children
-                                move-up move-down promote-step demote)))
-      (when (cl-some (lambda (tk) (valsi-node-prop tk :id)) tasks)
-        (setq caps (append caps '(goto info add-dep)))
-        (when (eq (valsi-node-prop root :dialect) 'speckit)
-          (setq caps (append caps '(renumber)))))
-      (when (cl-some (lambda (tk) (or (valsi-node-prop tk :deps)
-                                      (valsi-node-prop tk :traces)
-                                      (valsi-node-prop tk :pathrefs)))
-                     tasks)
-        (setq caps (append caps '(follow follow-trace next-actionable))))
-      (when (cl-some (lambda (tk) (valsi-node-prop tk :traces)) tasks)
-        (setq caps (append caps '(coverage))))
-      (when (cl-some (lambda (tk) (valsi-node-prop tk :pathrefs)) tasks)
-        (setq caps (append caps '(stale-check))))
-      ;; rung 6: agent bridge
-      (setq caps (append caps '(dispatch dispatch-next review)))
-      (when (cl-some (lambda (tk)
-                       (cl-some (lambda (m) (eq (valsi-node-prop m :label) 'verify))
-                                (valsi-node-of-type tk 'meta)))
-                     tasks)
-        (setq caps (append caps '(verify))))
-      (setq caps (append caps '(lint flymake dashboard))))
+      (let (has-id has-ref has-trace has-pathref has-verify)
+        (dolist (tk tasks)
+          (when (and (not has-id) (valsi-node-prop tk :id))
+            (setq has-id t))
+          (when (and (not has-trace) (valsi-node-prop tk :traces))
+            (setq has-trace t has-ref t))
+          (when (and (not has-pathref) (valsi-node-prop tk :pathrefs))
+            (setq has-pathref t has-ref t))
+          (when (and (not has-ref) (valsi-node-prop tk :deps))
+            (setq has-ref t))
+          (unless has-verify
+            (dolist (child (valsi-node-children tk))
+              (when (and (eq (valsi-node-type child) 'meta)
+                         (eq (valsi-node-prop child :label) 'verify))
+                (setq has-verify t)))))
+        (setq caps (append caps '(toggle progress next prev occur-state
+                                  insert split complete-children
+                                  move-up move-down promote-step demote)))
+        (when has-id
+          (setq caps (append caps '(goto info add-dep)))
+          (when (eq (valsi-node-prop root :dialect) 'speckit)
+            (setq caps (append caps '(renumber)))))
+        (when has-ref
+          (setq caps (append caps '(follow follow-trace next-actionable))))
+        (when has-trace
+          (setq caps (append caps '(coverage))))
+        (when has-pathref
+          (setq caps (append caps '(stale-check))))
+        ;; rung 6: agent bridge
+        (setq caps (append caps '(dispatch dispatch-next review)))
+        (when has-verify
+          (setq caps (append caps '(verify))))
+        (setq caps (append caps '(lint flymake dashboard)))))
     (delete-dups caps)))
 
 ;;;; Font-lock
@@ -1207,21 +1455,33 @@ Sorted by requirement sort key."
 (defun valsi-plan--stale-tasks (root plan-file)
   "Return stale (TASK-ID . FILE) pairs from ROOT relative to PLAN-FILE.
 A pair is stale when its task's path-ref target is newer than the plan."
-  (let ((plan-mtime (and (file-exists-p plan-file)
-                         (file-attribute-modification-time
-                          (file-attributes plan-file))))
-        (directories (valsi-plan--reference-directories (file-name-directory plan-file)))
+  (let ((plan-mtime 'unloaded)
+        (directories nil)
+        (mtime-cache nil)
         out)
-    (when plan-mtime
-      (dolist (tk (valsi-node-of-type root 'task))
-        (dolist (pr (valsi-node-prop tk :pathrefs))
-          (let* ((file (valsi-plan--pathref-file pr))
-                 (abs (and file (valsi-plan--resolve-pathref file directories))))
-            (when (and abs
-                       (time-less-p plan-mtime
-                                    (file-attribute-modification-time
-                                     (file-attributes abs))))
-              (push (cons (or (valsi-node-prop tk :id) "?") file) out))))))
+    (dolist (tk (valsi-node-of-type root 'task))
+      (when-let* ((pathrefs (valsi-node-prop tk :pathrefs)))
+        (when (eq plan-mtime 'unloaded)
+          (let ((attrs (file-attributes plan-file)))
+            (setq plan-mtime (and attrs (file-attribute-modification-time attrs)))
+            (when plan-mtime
+              (setq directories
+                    (valsi-plan--reference-directories
+                     (file-name-directory plan-file))
+                    mtime-cache (make-hash-table :test #'equal)))))
+        (when plan-mtime
+          (dolist (pr pathrefs)
+            (let* ((file (valsi-plan--pathref-file pr))
+                   (abs (and file (valsi-plan--resolve-pathref file directories))))
+              (when abs
+                (let ((target-mtime (gethash abs mtime-cache 'missing)))
+                  (when (eq target-mtime 'missing)
+                    (let ((attrs (file-attributes abs)))
+                      (setq target-mtime
+                            (and attrs (file-attribute-modification-time attrs))))
+                    (puthash abs target-mtime mtime-cache))
+                  (when (and target-mtime (time-less-p plan-mtime target-mtime))
+                    (push (cons (or (valsi-node-prop tk :id) "?") file) out)))))))))
     (nreverse out)))
 
 (defun valsi-plan-stale-check ()
@@ -1307,18 +1567,23 @@ it is not Git history."
   "Return a match score for a document URI + TEXT as a plan/tasks file."
   (let ((name (or uri ""))
         (score 0))
-    (when (string-match-p "\\(tasks\\|PLAN\\|plan\\)\\.md\\'" name)
+    (when (or (string-suffix-p "tasks.md" name case-fold-search)
+              (string-suffix-p "plan.md" name case-fold-search)
+              (string-suffix-p "PLAN.md" name case-fold-search))
       (cl-incf score 3))
-    (with-temp-buffer
-      (insert text)
-      (goto-char (point-min))
-      (when (re-search-forward "^[ \t]*-[ \t]+\\[.\\][ \t]" nil t)
-        (cl-incf score 2))
-      (goto-char (point-min))
-      (when (re-search-forward "^[ \t]*-[ \t]+\\[.\\][ \t]+\\(T[0-9]\\|[0-9]+\\.\\)" nil t)
-        (cl-incf score 3))
-      (goto-char (point-min))
-      (when (re-search-forward "_Requirements:" nil t) (cl-incf score 2)))
+    (when (and text (not (string-empty-p text)))
+      (when (and (string-search "[" text)
+                 (string-search "]" text)
+                 (string-search "-" text)
+                 (string-match-p "^[ \t]*-[ \t]+\\[.\\][ \t]" text))
+        (cl-incf score 2)
+        (when (string-match-p "^[ \t]*-[ \t]+\\[.\\][ \t]+\\(T[0-9]\\|[0-9]+\\.\\)" text)
+          (cl-incf score 3)))
+      (when (and (string-search "_" text)
+                 (string-search ":" text)
+                 (or (string-search "_Requirements:" text)
+                     (and case-fold-search (string-match-p "_Requirements:" text))))
+        (cl-incf score 2)))
     score))
 
 (defun valsi-plan-register ()

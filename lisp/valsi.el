@@ -178,11 +178,9 @@ offset->buffer-position translation here."
         (let ((sym (valsi--request 'artifact/symbols (list :uri (valsi--uri)))))
           (setq valsi--tree
                 (when sym
-                  ;; Deep-copy so shifting never mutates the server's tree, then
-                  ;; translate document offsets to this buffer's positions.
-                  (let ((local (valsi-node-deep-copy sym)))
-                    (valsi-node-shift local 1)
-                    local)))))))
+                  ;; Deep-copy and shift in one pass so the server's tree is
+                  ;; never mutated while translating offsets to buffer positions.
+                  (valsi-node-deep-copy sym 1)))))))
 
 ;; Backwards-compatible accessor name used by earlier client code.
 (defalias 'valsi-current-tree #'valsi-tree)

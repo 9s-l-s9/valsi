@@ -80,6 +80,11 @@ changes outside watched directories.  The effective minimum limit is one."
 (defvar valsi-app-live-refresh--snapshots nil
   "Snapshots shared by subscribers during one refresh dispatch.")
 
+(defvar valsi-app-live-refresh--turn-buffers nil
+  "Per-turn index of open file-visiting buffers, or `empty' when none exist.
+Bound during one scan/reconciliation turn to avoid repeated `file-truename'
+calls inside `find-buffer-visiting' for unopened project files.")
+
 (defvar valsi-app-live-refresh-changed-files nil
   "Edited files during an incremental dispatch, or nil for a full scan.
 Disk notifications and explicit refreshes always request a full scan.")
@@ -122,20 +127,78 @@ Nested working projects can index the same file.")
           (puthash root fresh valsi-app-live-refresh--projects)
           fresh))))
 
-(defun valsi-app-live-refresh--signature (file)
-  "Return a stable disk signature for FILE, or nil when it is absent."
-  (when-let* ((attributes (file-attributes file 'integer)))
+(defun valsi-app-live-refresh--signature-from-attributes (attributes)
+  "Extract a stable disk signature from `file-attributes' ATTRIBUTES."
+  (when attributes
     (list (file-attribute-modification-time attributes)
           (file-attribute-size attributes)
           (file-attribute-inode-number attributes)
           (file-attribute-type attributes))))
 
-(defun valsi-app-live-refresh--file-buffer (file)
+(defun valsi-app-live-refresh--signature (file)
+  "Return a stable disk signature for FILE, or nil when it is absent."
+  (valsi-app-live-refresh--signature-from-attributes
+   (file-attributes file 'integer)))
+
+(defun valsi-app-live-refresh--make-buffer-index ()
+  "Build an index of open file-visiting buffers for one scan turn.
+Return `empty' when no file-visiting buffers exist, or (BY-NAME . BY-ID)
+mapping file names, truenames and (DEVICE . INODE) pairs to live buffers."
+  (let (by-name by-id)
+    (dolist (buffer (buffer-list))
+      (when-let* ((name (buffer-file-name buffer)))
+        (unless by-name
+          (setq by-name (make-hash-table :test #'equal)
+                by-id (make-hash-table :test #'equal)))
+        (unless (gethash name by-name)
+          (puthash name buffer by-name))
+        (let ((true (buffer-local-value 'buffer-file-truename buffer)))
+          (when true
+            (unless (gethash true by-name)
+              (puthash true buffer by-name)))
+          (unless (file-remote-p name)
+            (when-let* ((attrs (file-attributes (or true name) 'integer))
+                        (dev (file-attribute-device-number attrs))
+                        (ino (file-attribute-inode-number attrs))
+                        ((and ino (not (equal ino 0)))))
+              (let ((id (cons dev ino)))
+                (unless (gethash id by-id)
+                  (puthash id buffer by-id))))))))
+    (if by-name (cons by-name by-id) 'empty)))
+
+(defun valsi-app-live-refresh--file-buffer (file &optional attributes)
   "Return the live file-visiting buffer for FILE, if any.
 Unlike `get-file-buffer', this also finds a buffer visiting FILE through a
-symbolic link or another name."
-  (let ((buffer (find-buffer-visiting file)))
-    (and (buffer-live-p buffer) buffer)))
+symbolic link or another name.  Optional ATTRIBUTES, from `file-attributes',
+avoids an extra filesystem stat during indexed scans."
+  (cond
+   ((eq valsi-app-live-refresh--turn-buffers 'empty) nil)
+   ((consp valsi-app-live-refresh--turn-buffers)
+    (let* ((by-name (car valsi-app-live-refresh--turn-buffers))
+           (by-id (cdr valsi-app-live-refresh--turn-buffers))
+           (buffer (gethash file by-name)))
+      (unless buffer
+        (if (file-remote-p file)
+            (setq buffer (find-buffer-visiting file))
+          (let ((attrs (or attributes (file-attributes file 'integer))))
+            (when (and attrs (stringp (file-attribute-type attrs)))
+              ;; `file-attributes' uses lstat; resolve symlinks to match target.
+              (let ((true (file-truename file)))
+                (setq buffer (gethash true by-name))
+                (unless buffer
+                  (setq attrs (file-attributes true 'integer)))))
+            (unless buffer
+              (let ((dev (and attrs (file-attribute-device-number attrs)))
+                    (ino (and attrs (file-attribute-inode-number attrs))))
+                (cond
+                 ((and dev ino (not (equal ino 0)))
+                  (setq buffer (gethash (cons dev ino) by-id)))
+                 (attrs
+                  (setq buffer (find-buffer-visiting file)))))))))
+      (and (buffer-live-p buffer) buffer)))
+   (t
+    (let ((buffer (find-buffer-visiting file)))
+      (and (buffer-live-p buffer) buffer)))))
 
 (defun valsi-app-live-refresh--disk-diverged-p (buffer)
   "Return non-nil when BUFFER's visited file changed on disk."
@@ -272,7 +335,10 @@ symbolic link or another name."
   "Reconcile scanned ENTRIES for ROOT against buffers and disk.
 Entries carry explicit buffer/disk states.  Unsaved buffers are never
 reverted or overwritten.  This synchronous entry point is also useful in tests."
-  (iter-do (_step (valsi-app-live-refresh--reconcile-steps root entries))))
+  (let ((valsi-app-live-refresh--turn-buffers
+         (or valsi-app-live-refresh--turn-buffers
+             (valsi-app-live-refresh--make-buffer-index))))
+    (iter-do (_step (valsi-app-live-refresh--reconcile-steps root entries)))))
 
 (iter-defun valsi-app-live-refresh--reconcile-steps (root entries &optional valid)
   "Reconcile ROOT ENTRIES one file at a time, returning a complete snapshot.
@@ -289,8 +355,9 @@ No baseline is committed until all entries pass validation."
          result)
     (dolist (entry entries)
       (let* ((file (file-truename (plist-get entry :file)))
-             (buffer (valsi-app-live-refresh--file-buffer file))
-             (signature (valsi-app-live-refresh--signature file))
+             (attributes (file-attributes file 'integer))
+             (buffer (valsi-app-live-refresh--file-buffer file attributes))
+             (signature (valsi-app-live-refresh--signature-from-attributes attributes))
              (prior (gethash file old-signatures))
              (modified (and buffer (buffer-modified-p buffer)))
              (diverged (valsi-app-live-refresh--disk-diverged-p buffer))
@@ -309,7 +376,8 @@ No baseline is committed until all entries pass validation."
         (setq entry (plist-put entry :buffer buffer))
         (puthash file signature signatures)
         (puthash file (copy-sequence entry) known)
-        (valsi-app-live-refresh--observe-buffer file root)
+        (when buffer
+          (valsi-app-live-refresh--observe-buffer file root))
         (when (valsi-app-live-refresh--project-subscribers project)
           (valsi-app-live-refresh--watch-directory project (file-name-directory file)))
         (push (valsi-app-live-refresh--entry-copy-with-state entry state) result))
@@ -377,6 +445,8 @@ SCAN is called with ROOT.  Explicit calls outside a dispatch always reconcile."
              (eq iterator (valsi-app-live-refresh--project-iterator project)))
     (setf (valsi-app-live-refresh--project-timer project) nil)
     (let ((deadline (+ (float-time) (max 0 valsi-app-live-refresh-time-budget)))
+          (valsi-app-live-refresh--turn-buffers
+           (valsi-app-live-refresh--make-buffer-index))
           (steps 0))
       (condition-case error
           (while (and (eq iterator (valsi-app-live-refresh--project-iterator project))

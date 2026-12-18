@@ -251,9 +251,13 @@ when no standard character suggests the same action."
 (defvar-local valsi-view--panel nil
   "Title of the current Valsi panel, if any.")
 
+(defconst valsi-view--title
+  (propertize " Valsi " 'face 'valsi-title-face)
+  "Pre-propertized common label for Valsi headers.")
+
 (defun valsi-view-title ()
   "Return the common label for Valsi headers."
-  (propertize " Valsi " 'face 'valsi-title-face))
+  valsi-view--title)
 
 (defconst valsi-view--panel-icons
   '((valsi-agents-mode           "nf-cod-source_control"  "⑂")

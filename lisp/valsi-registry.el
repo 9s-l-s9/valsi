@@ -39,6 +39,15 @@
 (defvar valsi-registry-generation 0
   "Revision of grammar definitions, for invalidating derived caches.")
 
+(defvar valsi-registry--matchers nil
+  "Cached list of (ID . MATCH-FN) pairs in `valsi-registry-all' order.")
+
+(defvar valsi-registry--matchers-gen nil
+  "Registry generation for which `valsi-registry--matchers' was built.")
+
+(defvar valsi-registry--matchers-count nil
+  "Table size for which `valsi-registry--matchers' was built.")
+
 ;;;; Bounding client-declared regexps
 ;;
 ;; Emacs cannot interrupt a running regexp match (timers do not run inside
@@ -460,6 +469,21 @@ lines resolve less detail."
 
 ;;;; Detection (which grammar owns this document)
 
+(defun valsi-registry--matchers ()
+  "Return cached (ID . MATCH-FN) pairs matching `valsi-registry-all' order."
+  (let ((count (hash-table-count valsi-registry--table)))
+    (unless (and (eq valsi-registry--matchers-gen valsi-registry-generation)
+                 (eq valsi-registry--matchers-count count))
+      (let (pairs)
+        (maphash (lambda (id spec)
+                   (when-let* ((match (plist-get spec :match)))
+                     (push (cons id match) pairs)))
+                 valsi-registry--table)
+        (setq valsi-registry--matchers (nreverse pairs)
+              valsi-registry--matchers-gen valsi-registry-generation
+              valsi-registry--matchers-count count)))
+    valsi-registry--matchers))
+
 (defun valsi-registry-detect (uri text)
   "Return the id of the best-matching grammar for URI + TEXT.
 URI is a document identifier (path/name) and TEXT is its content.  Detection
@@ -468,16 +492,12 @@ grammars score 0 once `valsi-registry-declarative-time-budget' is spent.
 Falls back to `generic' when nothing scores above zero."
   (valsi-registry-with-declarative-deadline
     (let ((best 'generic) (best-score 0))
-      (dolist (id (valsi-registry-all))
-        (let* ((spec (valsi-registry-get id))
-               (match (plist-get spec :match))
-               (score (if match
-                          (condition-case nil
-                              (or (funcall match uri text) 0)
-                            (error 0))
-                        0)))
+      (dolist (entry (valsi-registry--matchers))
+        (let ((score (condition-case nil
+                         (or (funcall (cdr entry) uri text) 0)
+                       (error 0))))
           (when (> score best-score)
-            (setq best id best-score score))))
+            (setq best (car entry) best-score score))))
       best)))
 
 ;;;; Parse + capability advertisement
