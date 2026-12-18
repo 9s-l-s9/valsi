@@ -93,7 +93,9 @@ guix build -f valsi.scm
 guix install -f valsi.scm
 @end example
 
-The package includes Eat, Pi and the Valsi extension for Pi.  Add
+The package includes Eat and the Valsi extension for Pi.  Install the
+agent CLIs you use, such as Pi, yourself: Valsi starts the one it finds
+on @env{PATH}, so you control their versions.  Add
 @code{(require 'valsi)} and @code{(valsi-global-mode 1)} to your Emacs
 init file to enable Valsi.
 

@@ -8,8 +8,9 @@ Accepted for its runtime-ownership evidence; partially superseded by ADR 0006.
 ADR 0006 replaces the native RPC chat/composer, duplicated authentication and
 session UI, and per-prompt policy direction with stock agent CLIs in real
 terminal buffers. This ADR still governs the decisions not to reimplement/fork
-Pi, to leave credentials and sessions with Pi, to package a tested release, and
-to keep AAP artifacts-only.
+Pi, to leave credentials and sessions with Pi, and to keep AAP artifacts-only.
+ADR 0018 supersedes the decision to package a tested Pi release: Valsi now
+starts the Pi on `PATH`.
 
 ## Context
 

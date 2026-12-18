@@ -33,8 +33,8 @@ libjansson; Emacs 30 always has them."
     "--provider" "openai-codex" "--model" "gpt-5.5")
   "Arguments passed to the Pi executable.
 Production starts continue the most recent Pi session for the project, so Pi
-remains the sole session owner across Emacs restarts.  The pinned default
-explicitly selects Pi 0.80.6's ChatGPT-backed Codex provider and model; users
+remains the sole session owner across Emacs restarts.  The default
+explicitly selects Pi's ChatGPT-backed Codex provider and model; users
 who intentionally choose another provider may customize this complete list."
   :type '(repeat string)
   :group 'valsi-harness)
@@ -64,7 +64,9 @@ Valsi can start Pi with extension discovery disabled."
   :group 'valsi-harness)
 
 (defconst valsi-pi-protocol-version "pi-rpc/0.80.6"
-  "Pinned Pi RPC contract against which this client is tested.")
+  "Pi RPC contract recorded in this client's golden traces.
+Valsi starts the Pi on `exec-path', which may be newer.  The client
+checks the `get_state' fields it uses and fails closed without them.")
 
 (defconst valsi-pi--required-state-fields
   '(:thinkingLevel :isStreaming :isCompacting :steeringMode :followUpMode
@@ -74,7 +76,7 @@ Valsi can start Pi with extension discovery disabled."
 (defconst valsi-pi-session-rpc-capabilities
   '(:current-tree t :current-entries t :fork t :rename t :compact t
     :switch-by-path t :list-sessions extension)
-  "Session operations exposed by pinned Pi 0.80.6 and Valsi's audited extension.
+  "Session operations exposed by Pi RPC and Valsi's audited extension.
 Core RPC can switch to an exact path but cannot enumerate sessions.  The
 `extension' value means Pi's own `SessionManager.list' supplies that operation;
 Valsi does not scan the store or maintain a second index.")
@@ -674,7 +676,7 @@ pending table in tests or while debugging."
   (and (listp entry) (plist-get entry :command)))
 
 (defun valsi-pi--accept-state (client record)
-  "Validate pinned-Pi state RECORD and update CLIENT compatibility state.
+  "Validate Pi state RECORD and update CLIENT compatibility state.
 Return nil when compatible, or the incompatibility message."
   (let* ((data (plist-get record :data))
          (missing

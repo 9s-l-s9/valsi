@@ -84,6 +84,10 @@ grammar activates.
 
 ### Changed
 
+- The Guix package no longer bundles Pi 0.80.6. Valsi starts the Pi on
+  `PATH`, so new Pi releases and models arrive without a Valsi update.
+  Install Pi yourself. See ADR 0018.
+
 - Valsi panels use a common header, quieter labels and a distinct
   attention color on light and dark backgrounds. Press `L` in the
   key list to toggle the short legends and header hints.

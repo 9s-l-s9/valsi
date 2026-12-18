@@ -451,15 +451,29 @@
           (should (equal (valsi-pi--extension-file) extension)))
       (delete-directory root t))))
 
-(defun valsi-pi-test--pinned-version ()
-  "Return the Pi version the harness is pinned to, from the protocol id."
+(defun valsi-pi-test--minimum-version ()
+  "Return the oldest Pi version Valsi supports, from the protocol id."
   (car (last (split-string valsi-pi-protocol-version "/"))))
 
 (defun valsi-pi-test--installed-version (pi)
   "Return the version string printed by the executable PI, or nil."
   (with-temp-buffer
     (when (eq 0 (ignore-errors (call-process pi nil t nil "--version")))
-      (string-trim (buffer-string)))))
+      (car (last (split-string (buffer-string) "\n" t "[ \t\r]+"))))))
+
+(defun valsi-pi-test--supported-version-p (version)
+  "Return non-nil when VERSION is at least the minimum Pi version."
+  (and version
+       (ignore-errors
+         (version<= (valsi-pi-test--minimum-version) version))))
+
+(ert-deftest valsi-pi-test-supported-version ()
+  "Newer Pi releases qualify for the live test; older or garbled ones do not."
+  (should (valsi-pi-test--supported-version-p "0.80.6"))
+  (should (valsi-pi-test--supported-version-p "1.10.0"))
+  (should-not (valsi-pi-test--supported-version-p "0.79.9"))
+  (should-not (valsi-pi-test--supported-version-p "pi-guix: failed"))
+  (should-not (valsi-pi-test--supported-version-p nil)))
 
 (defconst valsi-pi-test--extension-directory
   (expand-file-name "../extensions/valsi-pi/" valsi-pi-test--directory)
@@ -472,30 +486,33 @@
                         (expand-file-name ".pi/agent" home)))
           process-environment))
 
-(ert-deftest valsi-pi-test-live-pinned-extension-smoke ()
-  "A discoverable Pi at the pinned version starts in RPC mode.
-Skipped, not failed, when the Pi on PATH is another version: the wire
-contract is pinned, and a dev machine may carry a newer or older Pi.
-Pi runs with a temporary HOME and agent directory, so neither the
-user's Pi state nor a sandboxing wrapper that exposes only HOME can
-affect the result; the extension, policy file, and working directory
-are placed inside that HOME and removed afterwards."
+(ert-deftest valsi-pi-test-live-extension-smoke ()
+  "The Pi on PATH starts in RPC mode with the Valsi extension loaded.
+Valsi does not pin Pi (ADR 0018), so this runs against whichever
+release is installed.  Pi runs with a temporary HOME and agent
+directory, so the user's Pi state cannot affect the result; the
+extension, policy file, and working directory are placed inside that
+HOME and removed afterwards.  Skipped when no Pi runs in that HOME, as
+with a launcher that needs the real one, or when it is older than
+`valsi-pi-protocol-version'."
   (skip-unless (json-available-p))
   (let ((pi (executable-find valsi-pi-program)))
     (skip-unless pi)
-    (skip-unless (equal (valsi-pi-test--installed-version pi)
-                        (valsi-pi-test--pinned-version)))
     (let* ((home (file-name-as-directory
                   (file-truename (make-temp-file "valsi-pi-home-" t))))
            (extension-directory (expand-file-name "extension/" home))
            (process-environment
             (valsi-pi-test--hermetic-environment home))
+           ;; An abbreviated default-directory would not resolve under HOME.
+           (version (let ((default-directory home))
+                      (valsi-pi-test--installed-version pi)))
            (temporary-file-directory home)
            (valsi-pi-extension-file
             (expand-file-name "index.ts" extension-directory))
            client result)
       (unwind-protect
           (progn
+            (skip-unless (valsi-pi-test--supported-version-p version))
             (copy-directory valsi-pi-test--extension-directory
                             extension-directory nil t t)
             (setq client (valsi-pi-create :program pi :directory home))
