@@ -11,6 +11,8 @@
 (require 'ert)
 (require 'valsi-test-terminal)
 
+(defvar eat-term-name)
+
 (ert-deftest valsi-terminal-agent-test-get-canonicalizes-root ()
   "Lookups without a trailing slash or through a symlink find the agent (#43)."
   (valsi-terminal-agent-test--with-root
@@ -347,6 +349,30 @@
               (valsi-terminal-agent-pi-hardware-cursor nil))
           (valsi-terminal-agent--start root "opt-off" 'pi)
           (should-not (cdar seen-env)))))))
+
+(ert-deftest valsi-terminal-agent-test-truecolor-env ()
+  "Agents in a truecolor Eat get COLORTERM=truecolor unless it is set."
+  (valsi-terminal-agent-test--with-root
+    (let ((make-terminal (symbol-function 'eat-make))
+          (eat-term-name "eat-truecolor")
+          seen)
+      (cl-letf (((symbol-function 'eat-make)
+                 (lambda (name program startfile &rest arguments)
+                   (push (getenv "COLORTERM") seen)
+                   (apply make-terminal name program startfile arguments))))
+        (let ((process-environment
+               (cl-remove-if (lambda (e) (string-prefix-p "COLORTERM=" e))
+                             process-environment)))
+          (valsi-terminal-agent--start root "pi" 'pi)
+          (should (equal "truecolor" (car seen)))
+          (valsi-terminal-agent--start root "codex" 'codex)
+          (should (equal "truecolor" (car seen)))
+          (let ((eat-term-name "eat-256color"))
+            (valsi-terminal-agent--start root "palette" 'pi)
+            (should-not (car seen))))
+        (let ((process-environment (cons "COLORTERM=24bit" process-environment)))
+          (valsi-terminal-agent--start root "explicit" 'pi)
+          (should (equal "24bit" (car seen))))))))
 
 (ert-deftest valsi-terminal-agent-test-tune-eat-and-incremental-output ()
   "Eat tuning keeps scrollback read-only, chunks large sends, and dedupes cursor."

@@ -21,6 +21,7 @@
 (require 'valsi-view)
 
 (defvar eat-terminal)
+(defvar eat-term-name)
 (defvar eat-message-handler-alist)
 (defvar eat-minimum-latency)
 (defvar eat-maximum-latency)
@@ -871,6 +872,22 @@ instance's display, never trigger actions or insert arbitrary text."
                 ((eq (process-filter process) #'eat--filter)))
       (set-process-filter process #'valsi-terminal-agent--eat-filter))))
 
+(defun valsi-terminal-agent--color-environment (environment)
+  "Return ENVIRONMENT announcing 24-bit color when Eat provides it.
+Eat sets TERM to eat-truecolor but leaves COLORTERM unset, which most
+programs, Pi included, read instead.  They then fall back to 256 colors
+and map theme colors to the nearest palette entry, turning Pi's dark
+blue input background cyan.  An explicit COLORTERM is kept."
+  (let ((term (and (boundp 'eat-term-name)
+                   (if (functionp eat-term-name)
+                       (funcall eat-term-name)
+                     eat-term-name))))
+    (if (and (stringp term)
+             (string-match-p "truecolor\\|direct" term)
+             (not (getenv "COLORTERM")))
+        (cons "COLORTERM=truecolor" environment)
+      environment)))
+
 (defun valsi-terminal-agent--start (root name backend)
   "Start and return agent NAME using BACKEND at ROOT."
   (when (and (file-remote-p root)
@@ -903,6 +920,8 @@ instance's display, never trigger actions or insert arbitrary text."
                    (not (getenv "PI_HARDWARE_CURSOR")))
               (cons "PI_HARDWARE_CURSOR=1" process-environment)
             process-environment))
+         (process-environment
+          (valsi-terminal-agent--color-environment process-environment))
          ;; Eat uses the target buffer's directory for make-process with
          ;; :file-handler t.  A stopped terminal may have changed directory.
          (old (get-buffer (concat "*" terminal-name "*")))
