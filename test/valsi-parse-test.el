@@ -117,5 +117,66 @@
     (should (= 1 (length (valsi-node-of-type root 'codeblock))))
     (should (= 1 (length (valsi-node-of-type root 'section))))))
 
+(ert-deftest valsi-parse-test-checkbox-id-sort-key-and-deps ()
+  "Fast-path recognizers preserve exact checkbox, id, sort-key, and dep behavior."
+  ;; Checkbox fast path and whitespace/state variants.
+  (should (equal '(:indent 0 :char " " :state open :rest "T001 do" :rest-offset 6)
+                 (valsi-parse-checkbox "- [ ] T001 do")))
+  (should (equal '(:indent 2 :char "x" :state done :rest "done" :rest-offset 10)
+                 (valsi-parse-checkbox "  -\t[x]  \tdone")))
+  (should (equal '(:indent 0 :char "?" :state unknown :rest "odd" :rest-offset 6)
+                 (valsi-parse-checkbox "- [?] odd")))
+  (should-not (valsi-parse-checkbox "- [ ]"))
+  (should-not (valsi-parse-checkbox "- [] no char"))
+  (should-not (valsi-parse-checkbox "- [ ] line1\nline2"))
+  ;; ID span + case-fold behavior.
+  (should (equal '("T001" . 5) (valsi-parse--id-span "T001 [P] do")))
+  (should (equal '("1.2" . 5) (valsi-parse--id-span "1.2. Set up")))
+  (should (equal '("1.2" . 4) (valsi-parse--id-span "1.2) Set up")))
+  (should (equal '("T002" . 9) (valsi-parse--id-span "[P] T002 do")))
+  (should-not (valsi-parse--id-span "T001"))
+  (should-not (valsi-parse--id-span "Task 1 do"))
+  (let ((case-fold-search nil))
+    (should-not (valsi-parse--id-span "t001 do")))
+  (let ((case-fold-search t))
+    (should (equal '("t001" . 5) (valsi-parse--id-span "t001 do"))))
+  ;; Sort keys.
+  (should (equal '(101) (valsi-parse-sort-key "T101")))
+  (should (equal '(1 2 10) (valsi-parse-sort-key "1.2.10")))
+  (should (equal '(1 2) (valsi-parse-sort-key "1..2")))
+  (should-not (valsi-parse-sort-key "..."))
+  (should-not (valsi-parse-sort-key "abc"))
+  (should-not (valsi-parse-sort-key nil))
+  ;; Dependencies.
+  (should (equal '("T001") (valsi-parse-deps "work (depends on T001)")))
+  (should (equal '("T001" "T002")
+                 (valsi-parse-deps "work (depends on T001, T002)")))
+  (let ((case-fold-search t))
+    (should (equal '("T003") (valsi-parse-deps "work (Depends on T003)"))))
+  (should-not (valsi-parse-deps "work (depends on T001")))
+
+(ert-deftest valsi-parse-test-plan-string-and-buffer-parity ()
+  "ASCII string-streaming and multibyte buffer-streaming produce identical trees."
+  (let* ((ascii (concat "# Plan\n\n## Task 1: Setup\n"
+                        "- [ ] T001 [P] First (depends on T000) `src/a.el`\n"
+                        "  - _Requirements: 1.1, FR_2_\n"
+                        "  - Plain step\n"
+                        "  **Verify:** make check\n"
+                        "```md\n- [ ] T999 ignored\n```\n"
+                        "<tasks>\n"
+                        "- [x] T002 Final without trailing newline"))
+         (multibyte (concat ascii "\n- [ ] T003 Note — café"))
+         (parse-via-buffer
+          (lambda (content)
+            (with-temp-buffer
+              (insert content)
+              (let ((tree (valsi-plan--parse-current)))
+                (valsi-node-shift tree (- (point-min)))
+                tree)))))
+    (should (equal (valsi-node-to-plist (valsi-plan-parse ascii))
+                   (valsi-node-to-plist (funcall parse-via-buffer ascii))))
+    (should (equal (valsi-node-to-plist (valsi-plan-parse multibyte))
+                   (valsi-node-to-plist (funcall parse-via-buffer multibyte))))))
+
 (provide 'valsi-parse-test)
 ;;; valsi-parse-test.el ends here

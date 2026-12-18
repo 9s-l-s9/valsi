@@ -76,5 +76,45 @@
     (should (equal '(before nested after)
                    (mapcar #'valsi-node-type (valsi-node-children root))))))
 
+(ert-deftest valsi-node-position-index-handles-nested-and-mutations ()
+  "Indexed `valsi-node-at' and `valsi-node-at-line' handle nesting and updates."
+  (let* ((root (valsi-node-create :type 'plan :beg 0 :end 100))
+         (g1 (valsi-node-create :type 'group :beg 0 :end 50))
+         (t1 (valsi-node-create :type 'task :beg 10 :end 30 :props '(:line 1)))
+         (s1 (valsi-node-create :type 'step :beg 10 :end 20 :props '(:line 1)))
+         (t2 (valsi-node-create :type 'task :beg 30 :end 50 :props '(:line 3)))
+         ;; Out-of-order sibling to verify sorting in the index.
+         (g2 (valsi-node-create :type 'group :beg 50 :end 90))
+         (t3 (valsi-node-create :type 'task :beg 60 :end 80 :props '(:line 5))))
+    (valsi-node-add-child t1 s1)
+    (valsi-node-add-child g1 t2)
+    (valsi-node-add-child g1 t1)
+    (valsi-node-add-child root g2)
+    (valsi-node-add-child root g1)
+    (valsi-node-add-child g2 t3)
+    ;; Deepest containing node wins, including equal-beg nested child.
+    (should (eq s1 (valsi-node-at root 10)))
+    (should (eq s1 (valsi-node-at root 19)))
+    (should (eq t1 (valsi-node-at root 20)))
+    (should (eq t2 (valsi-node-at root 30)))
+    (should (eq g1 (valsi-node-at root 5)))
+    (should (eq t3 (valsi-node-at root 65)))
+    (should (eq root (valsi-node-at root 95)))
+    (should-not (valsi-node-at root 100))
+    (should (eq t1 (valsi-node-at-line root 15 'task)))
+    (should (eq s1 (valsi-node-at-line root 15 '(step task))))
+    (should (eq t2 (valsi-node-at-line root 35 'task)))
+    (should (eq g1 (valsi-node-at-line root 35 'group)))
+    (should (eq t3 (valsi-node-at-line root 65 'task)))
+    ;; Mutating via `valsi-node-add-child' invalidates the cached index.
+    (let ((s2 (valsi-node-create :type 'step :beg 35 :end 45)))
+      (valsi-node-add-child t2 s2)
+      (should (eq s2 (valsi-node-at root 40))))
+    ;; Shifting coordinates invalidates the cached index.
+    (valsi-node-shift root 10)
+    (should-not (valsi-node-at root 5))
+    (should (eq s1 (valsi-node-at root 20)))
+    (should (eq t3 (valsi-node-at root 75)))))
+
 (provide 'valsi-node-test)
 ;;; valsi-node-test.el ends here

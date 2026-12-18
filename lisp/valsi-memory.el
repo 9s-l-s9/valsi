@@ -46,6 +46,10 @@
   "^[ \t]*type:[ \t]*\\(user\\|feedback\\|project\\|reference\\)\\_>"
   "Record-kind recognizer (R4): a `type:' line, flat or nested under metadata.")
 
+(defconst valsi-memory--match-type-re
+  (concat "^metadata:\\|" valsi-memory-type-re)
+  "Combined frontmatter signal for `valsi-memory-match'.")
+
 (defconst valsi-memory-vocab
   '(:required ("name" "description")
     :known ("name" "description" "metadata" "type"))
@@ -426,15 +430,18 @@ record not yet written."
   "Return a match score for a document URI + TEXT as a memory file."
   (let ((name (or uri ""))
         (score 0))
-    (when (string-match-p "MEMORY\\.md\\'" name) (cl-incf score 4))
-    (when (string-match-p "/memory/" name) (cl-incf score 3))
-    (with-temp-buffer
-      (insert text)
-      (goto-char (point-min))
-      (when (re-search-forward valsi-memory-link-re nil t) (cl-incf score 1))
-      (goto-char (point-min))
-      (when (re-search-forward
-             (concat "^metadata:\\|" valsi-memory-type-re) nil t)
+    (when (string-suffix-p "MEMORY.md" name case-fold-search)
+      (cl-incf score 4))
+    (when (if case-fold-search
+              (string-search "/memory/" (downcase name))
+            (string-search "/memory/" name))
+      (cl-incf score 3))
+    (when (and text (not (string-empty-p text)))
+      (when (and (string-search "[[" text)
+                 (string-match-p valsi-memory-link-re text))
+        (cl-incf score 1))
+      (when (and (string-search ":" text)
+                 (string-match-p valsi-memory--match-type-re text))
         (cl-incf score 2)))
     score))
 

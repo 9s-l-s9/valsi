@@ -21,6 +21,8 @@
 (require 'cl-lib)
 
 (cl-defstruct (valsi-node (:constructor valsi-node-create)
+                         (:constructor valsi-node--make
+                                       (type beg end confidence recognizer props children))
                          (:copier valsi-node-copy))
   "A typed node overlaid on an artifact buffer.
 TYPE is a symbol (e.g. `task', `group', `prose').  BEG/END are buffer
@@ -37,10 +39,12 @@ typed fields.  CHILDREN is a list of `valsi-node'."
 
 ;;;; Property access
 
-(defun valsi-node-prop (node key &optional default)
+(defsubst valsi-node-prop (node key &optional default)
   "Return property KEY from NODE's plist, or DEFAULT."
-  (let ((val (plist-member (valsi-node-props node) key)))
-    (if val (cadr val) default)))
+  (if default
+      (let ((val (plist-member (valsi-node-props node) key)))
+        (if val (cadr val) default))
+    (plist-get (valsi-node-props node) key)))
 
 (defun valsi-node-put (node key value)
   "Set property KEY to VALUE on NODE and return NODE."
@@ -51,6 +55,14 @@ typed fields.  CHILDREN is a list of `valsi-node'."
 (defvar valsi-node--child-tails nil
   "Parse-local table of child-list heads and tails, keyed by parent node.
 Bound by `valsi-parse-in-content'; never retained in the node model.")
+
+(defvar valsi-node--index-cache (make-hash-table :test #'eq :weakness 'key)
+  "Weak cache mapping root `valsi-node' objects to position-lookup indices.")
+
+(defun valsi-node--invalidate-indices ()
+  "Clear cached position-lookup indices after a tree mutation."
+  (when (> (hash-table-count valsi-node--index-cache) 0)
+    (clrhash valsi-node--index-cache)))
 
 (defun valsi-node-add-child (node child)
   "Append CHILD to NODE's children and return NODE.
@@ -66,9 +78,10 @@ for every append.  The children remain in document order throughout."
          (cell (list child)))
     (if tail (setcdr tail cell)
       (setf (valsi-node-children node) cell))
-    (when valsi-node--child-tails
-      (puthash node (cons (valsi-node-children node) cell)
-               valsi-node--child-tails)))
+    (if valsi-node--child-tails
+        (puthash node (cons (valsi-node-children node) cell)
+                 valsi-node--child-tails)
+      (valsi-node--invalidate-indices)))
   node)
 
 ;;;; Region helpers
@@ -80,11 +93,11 @@ for every append.  The children remain in document order throughout."
      (max (point-min) (valsi-node-beg node))
      (min (point-max) (valsi-node-end node)))))
 
-(defun valsi-node-contains-p (node pos)
+(defsubst valsi-node-contains-p (node pos)
   "Return non-nil if POS falls within NODE's region."
-  (and (valsi-node-beg node) (valsi-node-end node)
-       (<= (valsi-node-beg node) pos)
-       (< pos (valsi-node-end node))))
+  (let ((beg (valsi-node-beg node))
+        (end (valsi-node-end node)))
+    (and beg end (<= beg pos) (< pos end))))
 
 ;;;; Walking / querying
 
@@ -104,59 +117,168 @@ FN receives (NODE DEPTH)."
 
 (defun valsi-node-of-type (node type)
   "Return all nodes of TYPE (symbol or list of symbols) in NODE's subtree."
-  (let ((types (if (listp type) type (list type))))
-    (valsi-node-collect node (lambda (n) (memq (valsi-node-type n) types)))))
+  (let (acc)
+    (if (listp type)
+        (let ((stack (list node)))
+          (while stack
+            (let ((n (pop stack)))
+              (when (memq (valsi-node-type n) type)
+                (push n acc))
+              (let ((children (valsi-node-children n)))
+                (when children
+                  (setq stack (append children stack)))))))
+      (let ((stack (list node)))
+        (while stack
+          (let ((n (pop stack)))
+            (when (eq (valsi-node-type n) type)
+              (push n acc))
+            (let ((children (valsi-node-children n)))
+              (when children
+                (setq stack (append children stack))))))))
+    (nreverse acc)))
+
+(defun valsi-node--build-index (root)
+  "Build a sorted position-lookup index (NODES BEGS ENDS PREV-COVER) for ROOT.
+NODES is sorted by BEG ascending, preserving pre-order on ties.  PREV-COVER[i]
+is the largest index j < i whose END exceeds ENDS[i], or -1."
+  (let ((stack (list root))
+        (entries nil)
+        (prev-beg most-negative-fixnum)
+        (ordered t))
+    (while stack
+      (let* ((n (pop stack))
+             (beg (valsi-node-beg n))
+             (end (valsi-node-end n))
+             (children (valsi-node-children n)))
+        (when (and beg end)
+          (when (< beg prev-beg) (setq ordered nil))
+          (setq prev-beg beg)
+          (push n entries))
+        (when children
+          (setq stack (append children stack)))))
+    (setq entries (nreverse entries))
+    (unless ordered
+      (let ((idx 0))
+        (setq entries
+              (mapcar #'car
+                      (sort (mapcar (lambda (n)
+                                      (prog1 (cons n idx) (setq idx (1+ idx))))
+                                    entries)
+                            (lambda (a b)
+                              (let ((ba (valsi-node-beg (car a)))
+                                    (bb (valsi-node-beg (car b))))
+                                (or (< ba bb)
+                                    (and (= ba bb) (< (cdr a) (cdr b)))))))))))
+    (let* ((nodes (vconcat entries))
+           (len (length nodes))
+           (begs (make-vector len 0))
+           (ends (make-vector len 0))
+           (prev-cover (make-vector len -1))
+           (end-stack nil))
+      (dotimes (i len)
+        (let* ((n (aref nodes i))
+               (b (valsi-node-beg n))
+               (e (valsi-node-end n)))
+          (aset begs i b)
+          (aset ends i e)
+          (while (and end-stack (<= (aref ends (car end-stack)) e))
+            (pop end-stack))
+          (aset prev-cover i (if end-stack (car end-stack) -1))
+          (push i end-stack)))
+      (vector nodes begs ends prev-cover))))
+
+(defun valsi-node--index (root)
+  "Return the cached position-lookup index for ROOT."
+  (or (gethash root valsi-node--index-cache)
+      (puthash root (valsi-node--build-index root) valsi-node--index-cache)))
+
+(defun valsi-node--upper-bound (begs pos)
+  "Return the largest index in BEGS with value <= POS, or -1."
+  (let ((lo 0)
+        (hi (1- (length begs)))
+        (ans -1))
+    (while (<= lo hi)
+      (let ((mid (ash (+ lo hi) -1)))
+        (if (<= (aref begs mid) pos)
+            (setq ans mid lo (1+ mid))
+          (setq hi (1- mid)))))
+    ans))
 
 (defun valsi-node-at (root pos)
   "Return the innermost node in ROOT covering POS, or nil."
-  (let ((found nil))
-    (valsi-node-walk
-     root
-     (lambda (n _d)
-       (when (and (valsi-node-contains-p n pos)
-                  (or (null found)
-                      (>= (valsi-node-beg n) (valsi-node-beg found))))
-         (setq found n))))
-    found))
+  (when root
+    (let* ((index (valsi-node--index root))
+           (nodes (aref index 0))
+           (begs (aref index 1))
+           (ends (aref index 2))
+           (prev-cover (aref index 3))
+           (i (valsi-node--upper-bound begs pos))
+           found)
+      (while (and (>= i 0) (not found))
+        (if (< pos (aref ends i))
+            (setq found (aref nodes i))
+          (setq i (aref prev-cover i))))
+      found)))
 
 (defun valsi-node-at-line (root pos types)
   "Return the node of one of TYPES whose region covers POS in ROOT.
 Prefers the node whose BEG is nearest at-or-before POS."
-  (let ((types (if (listp types) types (list types)))
-        (best nil))
-    (valsi-node-walk
-     root
-     (lambda (n _d)
-       (when (and (memq (valsi-node-type n) types)
-                  (valsi-node-contains-p n pos)
-                  (or (null best)
-                      (>= (valsi-node-beg n) (valsi-node-beg best))))
-         (setq best n))))
-    best))
+  (when root
+    (let* ((types (if (listp types) types (list types)))
+           (index (valsi-node--index root))
+           (nodes (aref index 0))
+           (begs (aref index 1))
+           (ends (aref index 2))
+           (prev-cover (aref index 3))
+           (i (valsi-node--upper-bound begs pos))
+           found)
+      (while (and (>= i 0) (not found))
+        (if (< pos (aref ends i))
+            (let ((n (aref nodes i)))
+              (if (memq (valsi-node-type n) types)
+                  (setq found n)
+                (setq i (1- i))))
+          (setq i (aref prev-cover i))))
+      found)))
 
 ;;;; Transforms (offset<->buffer translation, copying, rehydration)
+
+(defun valsi-node--shift-1 (node delta)
+  "Shift NODE and its descendants by DELTA without closure overhead."
+  (let ((beg (valsi-node-beg node))
+        (end (valsi-node-end node)))
+    (when beg (setf (valsi-node-beg node) (+ beg delta)))
+    (when end (setf (valsi-node-end node) (+ end delta))))
+  (dolist (child (valsi-node-children node))
+    (valsi-node--shift-1 child delta)))
 
 (defun valsi-node-shift (node delta)
   "Add DELTA to BEG/END throughout NODE's subtree and return NODE.
 Used at the client boundary to translate document offsets to buffer positions."
   (when node
-    (valsi-node-walk
-     node
-     (lambda (n _d)
-       (when (valsi-node-beg n)
-         (setf (valsi-node-beg n) (+ (valsi-node-beg n) delta)))
-       (when (valsi-node-end n)
-         (setf (valsi-node-end n) (+ (valsi-node-end n) delta))))))
+    (valsi-node--invalidate-indices)
+    (unless (zerop delta)
+      (valsi-node--shift-1 node delta)))
   node)
 
-(defun valsi-node-deep-copy (node)
+(defun valsi-node-deep-copy (node &optional delta)
   "Return a deep copy of NODE: fresh structs and child lists.
+When DELTA is non-nil, add DELTA to every copied node's BEG and END.
 PROPS plists are shared (values are treated as immutable and never mutated);
 only BEG/END are mutated by callers, and those are per-struct slots."
   (when node
     (let ((copy (valsi-node-copy node)))
-      (setf (valsi-node-children copy)
-            (mapcar #'valsi-node-deep-copy (valsi-node-children node)))
+      (when (and delta (not (zerop delta)))
+        (let ((beg (valsi-node-beg copy))
+              (end (valsi-node-end copy)))
+          (when beg (setf (valsi-node-beg copy) (+ beg delta)))
+          (when end (setf (valsi-node-end copy) (+ end delta)))))
+      (let ((children (valsi-node-children node)))
+        (when children
+          (setf (valsi-node-children copy)
+                (if delta
+                    (mapcar (lambda (c) (valsi-node-deep-copy c delta)) children)
+                  (mapcar #'valsi-node-deep-copy children)))))
       copy)))
 
 (defun valsi-node-from-plist (pl)

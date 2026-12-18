@@ -424,22 +424,29 @@ not the real matcher -- it answers \"would this prompt plausibly match?\""
 
 (defun valsi-promptfile-match (uri text)
   "Return a match score for a document URI + TEXT as a prompt/skill file."
-  (let ((name (or uri ""))
-        (score 0))
-    (when (string-match-p "SKILL\\.md\\'" name) (cl-incf score 5))
-    (when (string-match-p "\\(sub\\)?agents/\\|commands/" name)
+  (let* ((name (or uri ""))
+         (lname (if case-fold-search (downcase name) name))
+         (score 0))
+    (when (string-suffix-p "SKILL.md" name case-fold-search)
+      (cl-incf score 5))
+    (when (or (string-search "agents/" lname)
+              (string-search "commands/" lname))
       (cl-incf score 3))
-    (with-temp-buffer
-      (insert text)
-      (let ((b (valsi-promptfile--frontmatter-bounds)))
-        (when b
-          (let ((pairs (valsi-promptfile--parse-frontmatter (car b) (cdr b))))
-            (when (assoc "description" pairs) (cl-incf score 3))
-            (when (assoc "name" pairs) (cl-incf score 1))
-            ;; command-specific keys are a strong signal even without name
-            (when (or (assoc "argument-hint" pairs)
-                      (assoc "allowed-tools" pairs))
-              (cl-incf score 2))))))
+    (when (and text (string-prefix-p "---" text)
+               (string-match "\\`---[ \t]*\n" text))
+      (let ((close (string-match "^---[ \t]*$" text (match-end 0))))
+        (when close
+          (with-temp-buffer
+            (insert (substring text 0 (match-end 0)))
+            (let ((b (valsi-promptfile--frontmatter-bounds)))
+              (when b
+                (let ((pairs (valsi-promptfile--parse-frontmatter (car b) (cdr b))))
+                  (when (assoc "description" pairs) (cl-incf score 3))
+                  (when (assoc "name" pairs) (cl-incf score 1))
+                  ;; command-specific keys are a strong signal even without name
+                  (when (or (assoc "argument-hint" pairs)
+                            (assoc "allowed-tools" pairs))
+                    (cl-incf score 2)))))))))
     score))
 
 (defun valsi-promptfile-detect (uri text)
