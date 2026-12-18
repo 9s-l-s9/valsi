@@ -169,5 +169,46 @@
       (valsi-app-live-refresh-reset root)
       (delete-directory root t))))
 
+(ert-deftest valsi-app-live-refresh-turn-buffer-index-and-exclusions ()
+  "Per-turn buffer index resolves direct/symlink hits and avoids unopened truename."
+  (let* ((root (make-temp-file "valsi-turn-idx-" t))
+         (file (expand-file-name "PLAN.md" root))
+         (alias (expand-file-name "ALIAS.md" root))
+         (unopened (expand-file-name "OTHER.md" root))
+         buffer)
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "# Plan\n"))
+          (make-symbolic-link file alias)
+          (with-temp-file unopened (insert "# Other\n"))
+          (setq buffer (find-file-noselect file))
+          (let ((valsi-app-live-refresh--turn-buffers
+                 (valsi-app-live-refresh--make-buffer-index))
+                (truename-calls 0))
+            (should (eq buffer (valsi-app-live-refresh--file-buffer file)))
+            (should (eq buffer (valsi-app-live-refresh--file-buffer alias)))
+            (let ((orig-truename (symbol-function 'file-truename)))
+              (cl-letf (((symbol-function 'file-truename)
+                         (lambda (f)
+                           (setq truename-calls (1+ truename-calls))
+                           (funcall orig-truename f))))
+                (should-not (valsi-app-live-refresh--file-buffer unopened))
+                (should (= 0 truename-calls)))))
+          ;; Directory exclusion checks match path segments, not substrings.
+          (let* ((expanded (file-name-as-directory (expand-file-name root)))
+                 (rlen (length expanded)))
+            (should (valsi-app--excluded-path-p
+                     (expand-file-name ".git/PLAN.md" expanded) expanded rlen))
+            (should (valsi-app--excluded-path-p
+                     (expand-file-name "sub/node_modules/README.md" expanded)
+                     expanded rlen))
+            (should-not (valsi-app--excluded-path-p
+                         (expand-file-name "docs/my.git.md" expanded)
+                         expanded rlen))))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer (set-buffer-modified-p nil))
+        (kill-buffer buffer))
+      (delete-directory root t))))
+
 (provide 'valsi-app-live-refresh-test)
 ;;; valsi-app-live-refresh-test.el ends here
