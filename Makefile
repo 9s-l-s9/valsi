@@ -103,11 +103,11 @@ verify-meta: ensure-emacs
 	@$(BATCH) -l lisp-mnt --eval '(with-temp-buffer (insert-file-contents "lisp/valsi.el") (princ (format "%s\n%s\n" (lm-version) (lm-homepage))))' > .meta.tmp
 	@v=$$(sed -n 1p .meta.tmp); u=$$(sed -n 2p .meta.tmp); \
 	  slug=$${u#https://github.com/}; rm -f .meta.tmp; ok=1; \
-	  grep -q "(version \"$$v\")" valsi.scm \
+	  grep -Fq "(version \"$$v\")" valsi.scm \
 	    || { echo "verify-meta: valsi.scm version != $$v"; ok=0; }; \
-	  grep -q "(home-page \"$$u\")" valsi.scm \
+	  grep -Fq "(home-page \"$$u\")" valsi.scm \
 	    || { echo "verify-meta: valsi.scm home-page != $$u"; ok=0; }; \
-	  grep -q ":repo \"$$slug\"" recipes/valsi \
+	  grep -Fq ":repo \"$$slug\"" recipes/valsi \
 	    || { echo "verify-meta: recipes/valsi :repo != $$slug"; ok=0; }; \
 	  awk -v v="[$$v]" '/^##[[:blank:]]/ && $$2 == v { seen = 1 } END { exit !seen }' CHANGELOG.md \
 	    || { echo "verify-meta: CHANGELOG.md has no ## [$$v] entry"; ok=0; }; \
