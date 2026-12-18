@@ -431,7 +431,8 @@
           (should (member "--continue" command))
           (should (equal (cadr (member "--provider" command))
                          "openai-codex"))
-          (should (equal (cadr (member "--model" command)) "gpt-5.5"))
+          ;; Pi picks the provider's current default model.
+          (should-not (member "--model" command))
           (should (member "--no-extensions" command))
           (should (equal (cadr (member "--extension" command)) extension)))
       (delete-file extension))))

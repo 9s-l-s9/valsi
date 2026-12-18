@@ -30,12 +30,13 @@ libjansson; Emacs 30 always has them."
 
 (defcustom valsi-pi-default-arguments
   '("--mode" "rpc" "--continue"
-    "--provider" "openai-codex" "--model" "gpt-5.5")
+    "--provider" "openai-codex")
   "Arguments passed to the Pi executable.
 Production starts continue the most recent Pi session for the project, so Pi
-remains the sole session owner across Emacs restarts.  The default
-explicitly selects Pi's ChatGPT-backed Codex provider and model; users
-who intentionally choose another provider may customize this complete list."
+remains the sole session owner across Emacs restarts.  The default selects
+Pi's ChatGPT-backed Codex provider and leaves the model to Pi, which picks
+that provider's current default model; users who intentionally choose
+another provider or model may customize this complete list."
   :type '(repeat string)
   :group 'valsi-harness)
 
