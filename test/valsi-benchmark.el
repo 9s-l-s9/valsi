@@ -145,7 +145,37 @@
           (valsi-enter-insert)
           (valsi-benchmark--measure "Type character (2000 tasks)" 100
                                     (lambda () (insert "x")))
-          (valsi-artifact-minor-mode -1)))
+          (valsi-artifact-minor-mode -1))
+        (when (require 'eat nil t)
+          (let ((term-buf (generate-new-buffer " *valsi-bench-eat*"))
+                proc)
+            (unwind-protect
+                (with-current-buffer term-buf
+                  (eat-mode)
+                  (setq proc (make-pipe-process :name "valsi-bench-eat"
+                                                :buffer term-buf
+                                                :noquery t))
+                  (setq eat-terminal (eat-term-make term-buf (point)))
+                  (eat-term-resize eat-terminal 80 24)
+                  (eat-term-set-parameter eat-terminal 'eat--process proc)
+                  (eat-term-set-parameter eat-terminal 'scrollback-size 131072)
+                  (set-process-filter proc #'eat--filter)
+                  (valsi-terminal-agent--tune-eat)
+                  ;; Fill 128 KB of scrollback as in a long Pi session.
+                  (let ((line (concat (make-string 78 ?x) "\r\n")))
+                    (dotimes (_ 1600)
+                      (push line eat--pending-output-chunks)))
+                  (valsi-terminal-agent--process-output-queue term-buf)
+                  (let ((frame "\e[?2026h\r\e[2Khello world\e[0m\e[?2026l\e[12G\e[?25h"))
+                    (valsi-benchmark--measure
+                     "Eat output flush (128 KB scrollback)" 100
+                     (lambda ()
+                       (push frame eat--pending-output-chunks)
+                       (valsi-terminal-agent--process-output-queue term-buf)))))
+              (when (process-live-p proc) (delete-process proc))
+              (when (buffer-live-p term-buf)
+                (let ((kill-buffer-query-functions nil))
+                  (kill-buffer term-buf)))))))
     (when (buffer-live-p hub) (kill-buffer hub))
     (when (buffer-live-p sidebar) (kill-buffer sidebar))
     (valsi-app-live-refresh-reset root)))

@@ -22,11 +22,42 @@
 
 (defvar eat-terminal)
 (defvar eat-message-handler-alist)
+(defvar eat-minimum-latency)
+(defvar eat-maximum-latency)
+(defvar eat-input-chunk-size)
+(defvar eat-term-scrollback-size)
+(defvar eat-enable-shell-prompt-annotation)
+(defvar eat--cursor-blink-type)
+(defvar eat--synchronize-scroll-function)
+(defvar eat--auto-line-mode-pending-toggles)
+(defvar eat--line-mode)
+(defvar eat--pending-output-chunks)
+(defvar eat--output-queue-first-chunk-time)
+(defvar eat--process-output-queue-timer)
+(defvar eat--shell-prompt-annotation-correction-timer)
+(defvar global-hl-line-mode)
+(defvar show-paren-mode)
 (declare-function eat-semi-char-mode "eat")
 (declare-function eat-self-input "eat" (n &optional e))
 (declare-function eat--t-term-bracketed-yank "eat" (terminal))
 (declare-function eat-yank "eat" (&optional arg))
 (declare-function eat-xterm-paste "eat" (event))
+(declare-function eat--filter "eat" (process output))
+(declare-function eat--set-cursor "eat" (terminal state))
+(declare-function eat--synchronize-scroll-windows "eat" (&optional force-selected))
+(declare-function eat--line-mode-do-toggles "eat" ())
+(declare-function eat-term-parameter "eat" (terminal parameter))
+(declare-function eat-term-set-parameter "eat" (terminal parameter value))
+(declare-function eat-term-beginning "eat" (terminal))
+(declare-function eat-term-end "eat" (terminal))
+(declare-function eat-term-display-beginning "eat" (terminal))
+(declare-function eat-term-display-cursor "eat" (terminal))
+(declare-function eat-term-size "eat" (terminal))
+(declare-function eat-term-in-alternative-display-p "eat" (terminal))
+(declare-function eat-term-process-output "eat" (terminal output))
+(declare-function eat-term-redisplay "eat" (terminal))
+(declare-function hl-line-mode "hl-line" (&optional arg))
+(declare-function show-paren-local-mode "paren" (&optional arg))
 (declare-function meow-insert "meow-command")
 (declare-function eat-term-send-string-as-yank "eat" (terminal args))
 (autoload 'valsi-agents "valsi-agents" nil t)
@@ -106,8 +137,42 @@ wait.  This affects pasting, not typing or answering startup questions."
   :type '(choice (const nil) number)
   :group 'valsi-terminal-agent)
 
+(defcustom valsi-terminal-agent-minimum-latency 0.001
+  "Minimum output coalescing delay in seconds for Valsi Eat terminals.
+Shorter delays reduce interactive typing latency while still letting
+consecutive writes from one TUI frame merge into a single redisplay."
+  :type 'number
+  :group 'valsi-terminal-agent)
+
+(defcustom valsi-terminal-agent-pi-hardware-cursor t
+  "Show Pi's hardware cursor in Valsi Eat terminals unless configured otherwise.
+When non-nil, pass PI_HARDWARE_CURSOR=1 unless already set in the environment.
+Pi's own settings still take precedence.  Using the real terminal cursor lets
+Emacs cursor features and cursor animations track Pi's prompt smoothly."
+  :type 'boolean
+  :group 'valsi-terminal-agent)
+
 (defvar-local valsi-terminal-agent--await-paste nil
   "Non-nil until the agent first enables bracketed paste.")
+
+(defvar-local valsi-terminal-agent--sync-output nil
+  "Non-nil while inside a DEC mode 2026 synchronized output frame.")
+
+(defvar-local valsi-terminal-agent--sync-tail ""
+  "Trailing escape prefix saved across chunk boundaries for mode 2026.")
+
+(defvar-local valsi-terminal-agent--tagged-state nil
+  "Last (LINE-MODE . ALT-DISPLAY) state for incremental text-property tagging.")
+
+(defvar-local valsi-terminal-agent--scroll-cache nil
+  "Per-window scroll alignment cache for Eat scroll synchronization.")
+
+(defvar-local valsi-terminal-agent--cursor-state nil
+  "Last terminal cursor state passed to Eat in this buffer.")
+
+(defconst valsi-terminal-agent--header-hint
+  (propertize " · M-n menu · C-c n h keys " 'face 'valsi-state-face)
+  "Pre-propertized key hint suffix for agent terminal headers.")
 
 (cl-defstruct (valsi-terminal-agent-instance
                (:constructor valsi-terminal-agent-instance-create))
@@ -583,6 +648,229 @@ instance's display, never trigger actions or insert arbitrary text."
                (valsi-terminal-agent--current-live-p instance))
       (valsi-terminal-agent-report-status instance status))))
 
+(defun valsi-terminal-agent--last-search (needle string)
+  "Return the index of the last occurrence of NEEDLE in STRING, or nil."
+  (let ((step (length needle))
+        (pos (string-search needle string))
+        last)
+    (while pos
+      (setq last pos
+            pos (string-search needle string (+ pos step))))
+    last))
+
+(defun valsi-terminal-agent--update-sync-output (output)
+  "Update DEC mode 2026 synchronized output tracking for OUTPUT."
+  (let* ((len (length output))
+         (tail valsi-terminal-agent--sync-tail)
+         (bridge (unless (string-empty-p tail)
+                   (concat tail (substring output 0 (min 7 len)))))
+         (bh (and bridge (valsi-terminal-agent--last-search "\e[?2026h" bridge)))
+         (bl (and bridge (valsi-terminal-agent--last-search "\e[?2026l" bridge)))
+         (oh (valsi-terminal-agent--last-search "\e[?2026h" output))
+         (ol (valsi-terminal-agent--last-search "\e[?2026l" output)))
+    (cond
+     ((or oh ol)
+      (setq valsi-terminal-agent--sync-output
+            (and oh (or (null ol) (> oh ol)))))
+     ((or bh bl)
+      (setq valsi-terminal-agent--sync-output
+            (and bh (or (null bl) (> bh bl))))))
+    (let ((esc (and (> len 0)
+                    (string-search "\e" output (max 0 (- len 7))))))
+      (setq valsi-terminal-agent--sync-tail
+            (if esc (substring output esc) "")))))
+
+(defun valsi-terminal-agent--line-offset (beg pos)
+  "Return the number of newlines between BEG and POS without regexps."
+  (if (<= pos beg)
+      0
+    (- (count-lines beg pos)
+       (if (save-excursion (goto-char pos) (bolp)) 0 1))))
+
+(defun valsi-terminal-agent--synchronize-scroll (windows)
+  "Synchronize point and scroll for WINDOWS, skipping redundant recenters."
+  (when (bound-and-true-p eat-terminal)
+    (let* ((cursor (eat-term-display-cursor eat-terminal))
+           (disp-beg (marker-position (eat-term-display-beginning eat-terminal)))
+           (term-end (eat-term-end eat-terminal))
+           (term-height (cdr (eat-term-size eat-terminal))))
+      (dolist (window windows)
+        (if (eq window 'buffer)
+            (unless (= (point) cursor) (goto-char cursor))
+          (when (window-live-p window)
+            (unless (= (window-point window) cursor)
+              (set-window-point window cursor))
+            (let* ((win-px (window-body-height window t))
+                   (win-w (window-body-width window t))
+                   (win-start (window-start window))
+                   (cached (assq window valsi-terminal-agent--scroll-cache))
+                   (entry (cdr cached)))
+              (unless (and entry
+                           (<= term-height (window-body-height window))
+                           (<= disp-beg cursor)
+                           (<= cursor term-end)
+                           (= (car entry) disp-beg)
+                           (= (nth 1 entry) term-height)
+                           (= (nth 2 entry) win-px)
+                           (= (nth 3 entry) win-w)
+                           (= (nth 4 entry) win-start))
+                (with-selected-window window
+                  (recenter
+                   (- (valsi-terminal-agent--line-offset disp-beg cursor)
+                      term-height
+                      (max 0 (- (floor (window-screen-lines)) term-height)))))
+                (let ((new-entry (list disp-beg term-height win-px win-w
+                                       (window-start window))))
+                  (if cached
+                      (setcdr cached new-entry)
+                    (push (cons window new-entry)
+                          valsi-terminal-agent--scroll-cache))))))))
+      ;; Drop dead windows from the cache if it ever grows.
+      (when (nthcdr 4 valsi-terminal-agent--scroll-cache)
+        (setq valsi-terminal-agent--scroll-cache
+              (cl-delete-if-not (lambda (cell) (window-live-p (car cell)))
+                                valsi-terminal-agent--scroll-cache))))))
+
+(defun valsi-terminal-agent--send-input (terminal input)
+  "Send INPUT to TERMINAL's process without polling on single-chunk writes."
+  (when-let* ((proc (eat-term-parameter terminal 'eat--process)))
+    (let ((len (length input))
+          (chunk (or (bound-and-true-p eat-input-chunk-size) 1024)))
+      (if (<= len chunk)
+          (process-send-string proc input)
+        (let ((i 0))
+          (while (< i len)
+            (let ((j (min (+ i chunk) len)))
+              (process-send-string proc (substring input i j))
+              (when (< j len)
+                (accept-process-output))
+              (setq i j))))))))
+
+(defun valsi-terminal-agent--set-cursor (terminal state)
+  "Apply cursor STATE to TERMINAL only when it actually changed."
+  (unless (and (eq state valsi-terminal-agent--cursor-state)
+               (boundp 'eat--cursor-blink-type)
+               (equal cursor-type (car eat--cursor-blink-type)))
+    (setq valsi-terminal-agent--cursor-state state)
+    (eat--set-cursor terminal state)))
+
+(defun valsi-terminal-agent--process-output-queue (buffer)
+  "Process Eat's pending output queue in BUFFER with incremental property work."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (bound-and-true-p eat-terminal)
+        (let ((inhibit-quit t)
+              (sync-windows (eat--synchronize-scroll-windows))
+              (eat--auto-line-mode-pending-toggles nil))
+          (save-restriction
+            (widen)
+            (let ((inhibit-read-only t)
+                  (inhibit-modification-hooks t)
+                  (buffer-undo-list t)
+                  (old-disp-beg (marker-position
+                                 (eat-term-display-beginning eat-terminal))))
+              (when eat--process-output-queue-timer
+                (cancel-timer eat--process-output-queue-timer)
+                (setq eat--process-output-queue-timer nil))
+              (setq eat--output-queue-first-chunk-time nil
+                    valsi-terminal-agent--sync-output nil)
+              (while eat--pending-output-chunks
+                (let ((queue eat--pending-output-chunks)
+                      (eat--output-queue-first-chunk-time t))
+                  (setq eat--pending-output-chunks nil)
+                  (dolist (output (nreverse queue))
+                    (eat-term-process-output eat-terminal output))))
+              (eat-term-redisplay eat-terminal)
+              (when (and eat-term-scrollback-size
+                         (< eat-term-scrollback-size
+                            (- (point) (point-min))))
+                (let ((trim-end
+                       (max (point-min)
+                            (- (eat-term-display-beginning eat-terminal)
+                               eat-term-scrollback-size))))
+                  (when (> trim-end (point-min))
+                    (setq old-disp-beg
+                          (max (point-min)
+                               (- old-disp-beg (- trim-end (point-min)))))
+                    (delete-region (point-min) trim-end))))
+              (let* ((term-beg (eat-term-beginning eat-terminal))
+                     (term-end (eat-term-end eat-terminal))
+                     (disp-beg (eat-term-display-beginning eat-terminal))
+                     (state (cons (and (boundp 'eat--line-mode) eat--line-mode)
+                                  (and (fboundp 'eat-term-in-alternative-display-p)
+                                       (eat-term-in-alternative-display-p eat-terminal))))
+                     (prop-beg (if (equal state valsi-terminal-agent--tagged-state)
+                                   (max term-beg (min old-disp-beg disp-beg))
+                                 (setq valsi-terminal-agent--tagged-state state)
+                                 term-beg)))
+                (when (< prop-beg term-end)
+                  (add-text-properties
+                   prop-beg term-end
+                   (if (car state)
+                       '(read-only t field eat-terminal
+                                   front-sticky t rear-nonsticky t)
+                     '(read-only t field eat-terminal)))))))
+          (when (fboundp 'eat--line-mode-do-toggles)
+            (eat--line-mode-do-toggles))
+          (funcall eat--synchronize-scroll-function sync-windows))
+        (run-hooks 'eat-update-hook)))))
+
+(defun valsi-terminal-agent--eat-filter (process output)
+  "Coalesce PROCESS OUTPUT with low interactive latency and mode 2026 framing."
+  (when (buffer-live-p (process-buffer process))
+    (with-current-buffer (process-buffer process)
+      (when eat--process-output-queue-timer
+        (cancel-timer eat--process-output-queue-timer)
+        (setq eat--process-output-queue-timer nil))
+      (when eat--shell-prompt-annotation-correction-timer
+        (cancel-timer eat--shell-prompt-annotation-correction-timer)
+        (setq eat--shell-prompt-annotation-correction-timer nil))
+      (unless eat--output-queue-first-chunk-time
+        (setq eat--output-queue-first-chunk-time (current-time)))
+      (valsi-terminal-agent--update-sync-output output)
+      (push output eat--pending-output-chunks)
+      (unless (eq eat--output-queue-first-chunk-time t)
+        (let ((time-left
+               (- eat-maximum-latency
+                  (float-time
+                   (time-subtract nil eat--output-queue-first-chunk-time)))))
+          (if (<= time-left 0)
+              (valsi-terminal-agent--process-output-queue (current-buffer))
+            (let ((delay (if valsi-terminal-agent--sync-output
+                             time-left
+                           (min time-left eat-minimum-latency))))
+              (if (<= delay 0)
+                  (valsi-terminal-agent--process-output-queue (current-buffer))
+                (setq eat--process-output-queue-timer
+                      (run-with-timer
+                       delay nil
+                       #'valsi-terminal-agent--process-output-queue
+                       (current-buffer)))))))))))
+
+(defun valsi-terminal-agent--tune-eat ()
+  "Configure low-latency interactive I/O and display for a Valsi Eat buffer."
+  (when (and (derived-mode-p 'eat-mode) (bound-and-true-p eat-terminal))
+    (setq-local bidi-inhibit-bpa t
+                global-hl-line-mode nil
+                show-paren-mode nil
+                eat-minimum-latency valsi-terminal-agent-minimum-latency
+                eat-enable-shell-prompt-annotation nil
+                eat--synchronize-scroll-function
+                #'valsi-terminal-agent--synchronize-scroll)
+    (when (bound-and-true-p hl-line-mode)
+      (hl-line-mode -1))
+    (when (fboundp 'show-paren-local-mode)
+      (show-paren-local-mode -1))
+    (when (fboundp 'eat-term-set-parameter)
+      (eat-term-set-parameter eat-terminal 'input-function
+                              #'valsi-terminal-agent--send-input)
+      (when (fboundp 'eat--set-cursor)
+        (eat-term-set-parameter eat-terminal 'set-cursor-function
+                                #'valsi-terminal-agent--set-cursor)))
+    (when-let* ((process (get-buffer-process (current-buffer)))
+                ((eq (process-filter process) #'eat--filter)))
+      (set-process-filter process #'valsi-terminal-agent--eat-filter))))
+
 (defun valsi-terminal-agent--start (root name backend)
   "Start and return agent NAME using BACKEND at ROOT."
   (when (and (file-remote-p root)
@@ -609,6 +897,12 @@ instance's display, never trigger actions or insert arbitrary text."
          (process-environment (if extension
                                   (cons "VALSI_EAT_STATUS=1" process-environment)
                                 process-environment))
+         (process-environment
+          (if (and (eq backend 'pi)
+                   valsi-terminal-agent-pi-hardware-cursor
+                   (not (getenv "PI_HARDWARE_CURSOR")))
+              (cons "PI_HARDWARE_CURSOR=1" process-environment)
+            process-environment))
          ;; Eat uses the target buffer's directory for make-process with
          ;; :file-handler t.  A stopped terminal may have changed directory.
          (old (get-buffer (concat "*" terminal-name "*")))
@@ -617,8 +911,9 @@ instance's display, never trigger actions or insert arbitrary text."
                 (user-error "Terminal buffer %s is already in use" terminal-name))
               (with-current-buffer old (setq-local default-directory root))))
          (buffer
-          (apply (symbol-function 'eat-make)
-                 terminal-name program nil arguments))
+          (let ((eat-enable-shell-prompt-annotation nil))
+            (apply (symbol-function 'eat-make)
+                   terminal-name program nil arguments)))
          (instance
           (valsi-terminal-agent-instance-create
            :name name
@@ -635,6 +930,7 @@ instance's display, never trigger actions or insert arbitrary text."
       (setq-local valsi-project-root root)
       (setq-local valsi-terminal-agent--await-paste
                   (and (derived-mode-p 'eat-mode) (memq backend '(pi claude codex))))
+      (valsi-terminal-agent--tune-eat)
       (when (and extension (boundp 'eat-message-handler-alist))
         (setq-local eat-message-handler-alist
                     (cons (cons "valsi-status"
@@ -645,8 +941,8 @@ instance's display, never trigger actions or insert arbitrary text."
             (valsi-terminal-agent--header-label root (valsi-project-roots)))
       (setq-local header-line-format
                   `("" (:eval (or (and (fboundp 'valsi-agents-header-indicator)
-                                      (valsi-agents-header-indicator))
-                                 (valsi-view-title)))
+                                       (valsi-agents-header-indicator))
+                                  (valsi-view-title)))
                     ,(propertize "· AGENT · " 'face 'valsi-section-face)
                     ,(string-replace "%" "%%" name)
                     " · "
@@ -655,9 +951,7 @@ instance's display, never trigger actions or insert arbitrary text."
                     ;; Strings in mode-line constructs expand %-sequences.
                     (valsi-show-metadata ,(string-replace "%" "%%" project-name)
                                          (:eval valsi-terminal-agent--short-label))
-                    (:eval (when valsi-show-key-hints
-                             (propertize " · M-n menu · C-c n h keys "
-                                         'face 'valsi-state-face)))))
+                    (valsi-show-key-hints ,valsi-terminal-agent--header-hint)))
       (valsi-terminal-agent-mode 1)
       (add-hook 'kill-buffer-hook #'valsi-terminal-agent--changed nil t))
     (puthash (valsi-terminal-agent--key root name)

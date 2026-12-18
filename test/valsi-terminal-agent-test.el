@@ -283,5 +283,141 @@
           (valsi-app-stop-agent)
           (should-not (valsi-terminal-agent-list a)))))))
 
+(ert-deftest valsi-terminal-agent-test-sync-output-framing ()
+  "DEC mode 2026 tracking handles single, multiple, and split sequences."
+  (with-temp-buffer
+    (valsi-terminal-agent--update-sync-output "\e[?2026hpartial frame")
+    (should valsi-terminal-agent--sync-output)
+    (valsi-terminal-agent--update-sync-output "more output\e[?2026l")
+    (should-not valsi-terminal-agent--sync-output)
+    ;; Multiple toggles in one chunk take the last marker.
+    (valsi-terminal-agent--update-sync-output "\e[?2026hfoo\e[?2026l\e[?2026hbar")
+    (should valsi-terminal-agent--sync-output)
+    ;; Closing sequence split across chunk boundary.
+    (valsi-terminal-agent--update-sync-output "tail\e[?20")
+    (should valsi-terminal-agent--sync-output)
+    (valsi-terminal-agent--update-sync-output "26lrest")
+    (should-not valsi-terminal-agent--sync-output)
+    ;; Opening sequence split across chunk boundary.
+    (valsi-terminal-agent--update-sync-output "pre\e[?202")
+    (should-not valsi-terminal-agent--sync-output)
+    (valsi-terminal-agent--update-sync-output "6hbody")
+    (should valsi-terminal-agent--sync-output)))
+
+(ert-deftest valsi-terminal-agent-test-line-offset-matches-how-many ()
+  "Line offset matches `how-many' for newlines across line boundaries."
+  (with-temp-buffer
+    (insert "line0\nline1\n\nline3")
+    (let ((beg (point-min)))
+      (should (= 0 (valsi-terminal-agent--line-offset beg beg)))
+      (should (= 0 (valsi-terminal-agent--line-offset (1+ beg) beg)))
+      (dotimes (offset (1+ (- (point-max) beg)))
+        (let ((pos (+ beg offset)))
+          (should (= (how-many "\n" beg pos)
+                     (valsi-terminal-agent--line-offset beg pos))))))))
+
+(ert-deftest valsi-terminal-agent-test-pi-hardware-cursor-env ()
+  "Pi receives PI_HARDWARE_CURSOR=1 by default, unless overridden or disabled."
+  (valsi-terminal-agent-test--with-root
+    (let ((make-terminal (symbol-function 'eat-make))
+          seen-env)
+      (cl-letf (((symbol-function 'eat-make)
+                 (lambda (name program startfile &rest arguments)
+                   (push (cons name (getenv "PI_HARDWARE_CURSOR")) seen-env)
+                   (apply make-terminal name program startfile arguments))))
+        ;; Default enabled for Pi.
+        (let ((process-environment
+               (cl-remove-if (lambda (e) (string-prefix-p "PI_HARDWARE_CURSOR=" e))
+                             process-environment))
+              (valsi-terminal-agent-pi-hardware-cursor t))
+          (valsi-terminal-agent--start root "primary" 'pi)
+          (should (equal "1" (cdar seen-env)))
+          ;; Non-Pi backend does not receive it.
+          (valsi-terminal-agent--start root "other" 'claude)
+          (should-not (cdar seen-env)))
+        ;; Explicit user environment value is preserved.
+        (let ((process-environment (cons "PI_HARDWARE_CURSOR=0" process-environment))
+              (valsi-terminal-agent-pi-hardware-cursor t))
+          (valsi-terminal-agent--start root "env-off" 'pi)
+          (should (equal "0" (cdar seen-env))))
+        ;; Customization nil leaves it unset.
+        (let ((process-environment
+               (cl-remove-if (lambda (e) (string-prefix-p "PI_HARDWARE_CURSOR=" e))
+                             process-environment))
+              (valsi-terminal-agent-pi-hardware-cursor nil))
+          (valsi-terminal-agent--start root "opt-off" 'pi)
+          (should-not (cdar seen-env)))))))
+
+(ert-deftest valsi-terminal-agent-test-tune-eat-and-incremental-output ()
+  "Eat tuning keeps scrollback read-only, chunks large sends, and dedupes cursor."
+  (skip-unless (require 'eat nil t))
+  (let ((buf (generate-new-buffer " *valsi-eat-tune-test*"))
+        proc)
+    (unwind-protect
+        (with-current-buffer buf
+          (eat-mode)
+          (setq proc (make-pipe-process :name "valsi-eat-tune-test"
+                                        :buffer buf
+                                        :noquery t))
+          (setq eat-terminal (eat-term-make buf (point)))
+          (eat-term-resize eat-terminal 40 6)
+          (eat-term-set-parameter eat-terminal 'eat--process proc)
+          (eat-term-set-parameter eat-terminal 'scrollback-size 200)
+          (set-process-filter proc #'eat--filter)
+          (valsi-terminal-agent--tune-eat)
+          (should (equal valsi-terminal-agent-minimum-latency eat-minimum-latency))
+          (should-not eat-enable-shell-prompt-annotation)
+          (should bidi-inhibit-bpa)
+          (should (eq #'valsi-terminal-agent--eat-filter (process-filter proc)))
+          (should (eq #'valsi-terminal-agent--synchronize-scroll
+                      eat--synchronize-scroll-function))
+          ;; Push enough lines to trigger scrollback trimming and verify properties.
+          (dotimes (i 25)
+            (push (format "line-%02d-payload\r\n" i) eat--pending-output-chunks))
+          (valsi-terminal-agent--process-output-queue buf)
+          (push "tail-update" eat--pending-output-chunks)
+          (valsi-terminal-agent--process-output-queue buf)
+          (let ((beg (eat-term-beginning eat-terminal))
+                (end (eat-term-end eat-terminal)))
+            (should (< beg end))
+            (should (get-text-property beg 'read-only))
+            (should (eq 'eat-terminal (get-text-property beg 'field)))
+            (should (get-text-property (1- end) 'read-only))
+            (should (eq 'eat-terminal (get-text-property (1- end) 'field))))
+          ;; Send-input avoids polling on short chunks and splits long chunks.
+          (let ((sent nil)
+                (polls 0)
+                (eat-input-chunk-size 4))
+            (cl-letf (((symbol-function 'process-send-string)
+                       (lambda (_p s) (push s sent)))
+                      ((symbol-function 'accept-process-output)
+                       (lambda (&rest _) (setq polls (1+ polls)))))
+              (valsi-terminal-agent--send-input eat-terminal "a")
+              (should (equal '("a") sent))
+              (should (= 0 polls))
+              (setq sent nil)
+              (valsi-terminal-agent--send-input eat-terminal "abcdefghi")
+              (should (equal '("abcd" "efgh" "i") (nreverse sent)))
+              (should (= 2 polls))))
+          ;; Set-cursor skips redundant calls when state and cursor-type match.
+          (let ((calls 0))
+            (cl-letf (((symbol-function 'eat--set-cursor)
+                       (lambda (_term _state)
+                         (setq calls (1+ calls)
+                               cursor-type 'box
+                               eat--cursor-blink-type '(box . nil)))))
+              (setq valsi-terminal-agent--cursor-state nil)
+              (valsi-terminal-agent--set-cursor eat-terminal 'default)
+              (valsi-terminal-agent--set-cursor eat-terminal 'default)
+              (should (= 1 calls))
+              ;; Changing cursor-type externally (e.g. Meow) reapplies Eat's cursor.
+              (setq cursor-type '(bar . 2))
+              (valsi-terminal-agent--set-cursor eat-terminal 'default)
+              (should (= 2 calls)))))
+      (when (process-live-p proc) (delete-process proc))
+      (when (buffer-live-p buf)
+        (let ((kill-buffer-query-functions nil))
+          (kill-buffer buf))))))
+
 (provide 'valsi-terminal-agent-test)
 ;;; valsi-terminal-agent-test.el ends here

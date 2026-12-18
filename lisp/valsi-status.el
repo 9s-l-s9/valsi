@@ -93,44 +93,50 @@ other outstanding state, including the root behind a startup dialog."
 (defun valsi-status--scan (reader chunk emit reply)
   "Observe CHUNK for READER.  Call EMIT with states and REPLY for probes.
 Retain only a possible partial escape, never ordinary scrollback."
-  (let* ((case-fold-search nil)
-         (data (if (string-empty-p (valsi-status--reader-tail reader)) chunk
-                 (concat (valsi-status--reader-tail reader) chunk)))
-         (len (length data))
-         (pos 0))
-    (setf (valsi-status--reader-tail reader) "")
-    (while (and (< pos len) (setq pos (string-match "\e\\(?:c\\|]\\|\\'\\)" data pos)))
-      (let ((start pos))
-        (setq pos (match-end 0))
-        (cond
-         ((= pos (1+ start))
-          (setf (valsi-status--reader-tail reader) "\e"))
-         ((= (aref data (1+ start)) ?c)
-          (when (valsi-status--reader-records reader)
-            (funcall emit '("" clear nil))))
-         (t
-          (let* ((end (string-match "[\a\e]" data pos))
-                 (complete (and end (or (= (aref data end) ?\a)
-                                        (and (< (1+ end) len) (= (aref data (1+ end)) ?\\))))))
+  (let ((tail (valsi-status--reader-tail reader)))
+    (when (or (not (string-empty-p tail))
+              (string-search "\e]" chunk)
+              (string-search "\ec" chunk)
+              (and (> (length chunk) 0)
+                   (= (aref chunk (1- (length chunk))) ?\e)))
+      (let* ((case-fold-search nil)
+             (data (if (string-empty-p tail) chunk
+                     (concat tail chunk)))
+             (len (length data))
+             (pos 0))
+        (setf (valsi-status--reader-tail reader) "")
+        (while (and (< pos len) (setq pos (string-match "\e\\(?:c\\|]\\|\\'\\)" data pos)))
+          (let ((start pos))
+            (setq pos (match-end 0))
             (cond
-             (complete
-              (let ((next (+ end (if (= (aref data end) ?\a) 1 2))))
-                (when (<= (- next start) 4096)
-                  (let ((code (substring data pos end)))
-                    (cond
-                     ((equal code "7501;?") (funcall reply))
-                     ((string-prefix-p "7501;" code)
-                      (when-let* ((report (valsi-status--parse (substring code 5))))
-                        (funcall emit report)))
-                     ((and (valsi-status--reader-records reader)
-                           (string-match-p "\\`133;A\\(?:;\\|\\'\\)" code))
-                      (funcall emit 'prompt)))))
-                (setq pos next)))
-             ((and end (< (1+ end) len)) (setq pos end))
+             ((= pos (1+ start))
+              (setf (valsi-status--reader-tail reader) "\e"))
+             ((= (aref data (1+ start)) ?c)
+              (when (valsi-status--reader-records reader)
+                (funcall emit '("" clear nil))))
              (t
-              (when (< (- len start) 4096)
-                (setf (valsi-status--reader-tail reader) (substring data start)))
-              (setq pos len))))))))))
+              (let* ((end (string-match "[\a\e]" data pos))
+                     (complete (and end (or (= (aref data end) ?\a)
+                                            (and (< (1+ end) len) (= (aref data (1+ end)) ?\\))))))
+                (cond
+                 (complete
+                  (let ((next (+ end (if (= (aref data end) ?\a) 1 2))))
+                    (when (<= (- next start) 4096)
+                      (let ((code (substring data pos end)))
+                        (cond
+                         ((equal code "7501;?") (funcall reply))
+                         ((string-prefix-p "7501;" code)
+                          (when-let* ((report (valsi-status--parse (substring code 5))))
+                            (funcall emit report)))
+                         ((and (valsi-status--reader-records reader)
+                               (string-match-p "\\`133;A\\(?:;\\|\\'\\)" code))
+                          (funcall emit 'prompt)))))
+                    (setq pos next)))
+                 ((and end (< (1+ end) len)) (setq pos end))
+                 (t
+                  (when (< (- len start) 4096)
+                    (setf (valsi-status--reader-tail reader) (substring data start)))
+                  (setq pos len))))))))))))
 
 (defun valsi-status-watch (process report)
   "Observe PROCESS without consuming output and call REPORT with state and detail."
